@@ -1,8 +1,17 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useMemo } from 'react';
 import { DocumentRecord, DocumentType, Annotation } from '../types/document';
-import { SAMPLE_DOCUMENTS } from '../constants/sampleData';
-import { pickDocumentFromSystem, shareFileNative } from '../services/fileService';
-import { saveDocumentsToStorage, loadDocumentsFromStorage } from '../services/storageService';
+import {
+  pickDocumentsFromSystem,
+  importDocumentFromUri,
+  scanStorageDirectory,
+  shareFileNative,
+} from '../services/fileService';
+import {
+  saveDocumentsToStorage,
+  loadDocumentsFromStorage,
+  saveAuthorizedFolderUri,
+  loadAuthorizedFolderUri,
+} from '../services/storageService';
 
 interface DocumentContextType {
   documents: DocumentRecord[];
@@ -26,6 +35,13 @@ interface DocumentContextType {
   // Document Actions
   openDocument: (doc: DocumentRecord) => void;
   closeDocument: () => void;
+  openNextDocument: () => void;
+  openPrevDocument: () => void;
+  hasNextDocument: boolean;
+  hasPrevDocument: boolean;
+  currentDocumentIndex: number;
+  totalDocumentsCount: number;
+  openDocumentFromExternalUri: (uri: string) => Promise<DocumentRecord | null>;
   toggleFavourite: (id: string) => void;
   removeFromRecents: (id: string) => void;
   deleteFromDevice: (id: string) => Promise<boolean>;
@@ -35,6 +51,7 @@ interface DocumentContextType {
   addBookmark: (docId: string, pageNumber: number, title?: string) => void;
   removeBookmark: (docId: string, bookmarkId: string) => void;
   importDocument: () => Promise<DocumentRecord | null>;
+  clearAllDocuments: () => Promise<void>;
   resetToSampleCorpus: () => Promise<void>;
   
   // Bulk Actions
@@ -44,15 +61,17 @@ interface DocumentContextType {
   // Scanning & Persistence Status
   isScanning: boolean;
   isLoadedFromStorage: boolean;
+  authorizedFolderUri: string | null;
   rescanDocuments: () => Promise<void>;
 }
 
 const DocumentContext = createContext<DocumentContextType | undefined>(undefined);
 
 export const DocumentProvider = ({ children }: { children: ReactNode }) => {
-  const [documents, setDocuments] = useState<DocumentRecord[]>(SAMPLE_DOCUMENTS);
+  const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [isLoadedFromStorage, setIsLoadedFromStorage] = useState<boolean>(false);
   const [activeDocument, setActiveDocument] = useState<DocumentRecord | null>(null);
+  const [authorizedFolderUri, setAuthorizedFolderUri] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeFilter, setActiveFilter] = useState<'all' | DocumentType>('all');
   const [sortBy, setSortBy] = useState<'name' | 'modified' | 'size'>('modified');
@@ -62,18 +81,50 @@ export const DocumentProvider = ({ children }: { children: ReactNode }) => {
   const isSelectionMode = selectedIds.length > 0;
   const [isScanning, setIsScanning] = useState<boolean>(false);
 
-  // 1. Initial Load from Persistent Storage
+  // 1. Instant Load from Persistent Storage & Deferred Non-Blocking Auto-Sync
   useEffect(() => {
+    let isMounted = true;
     (async () => {
-      const stored = await loadDocumentsFromStorage();
-      if (stored && Array.isArray(stored) && stored.length > 0) {
-        setDocuments(stored);
-      } else {
-        // First run: save sample documents
-        await saveDocumentsToStorage(SAMPLE_DOCUMENTS);
+      try {
+        const stored = await loadDocumentsFromStorage();
+        if (isMounted && stored && Array.isArray(stored)) {
+          const realDocs = stored.filter(
+            (d) =>
+              d.sourceLocation !== 'sample' &&
+              !d.id.startsWith('sample-') &&
+              !d.uri.startsWith('file://sample/')
+          );
+          setDocuments(realDocs);
+        }
+      } catch (e) {
+        console.warn('Initial storage load error:', e);
+      } finally {
+        if (isMounted) setIsLoadedFromStorage(true);
       }
-      setIsLoadedFromStorage(true);
+
+      // Non-blocking deferred background sync (does not delay app launch or freeze JS thread)
+      setTimeout(async () => {
+        if (!isMounted) return;
+        try {
+          const savedSafUri = await loadAuthorizedFolderUri();
+          if (isMounted) setAuthorizedFolderUri(savedSafUri);
+          const { documents: scanned } = await scanStorageDirectory(savedSafUri, false);
+          if (isMounted && scanned && scanned.length > 0) {
+            setDocuments((prev) => {
+              const existingUris = new Set(prev.map((d) => d.uri));
+              const newItems = scanned.filter((d) => !existingUris.has(d.uri));
+              return newItems.length > 0 ? [...prev, ...newItems] : prev;
+            });
+          }
+        } catch (e) {
+          console.warn('Deferred sync error:', e);
+        }
+      }, 1200);
     })();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   // 2. Auto-save documents whenever state changes (after initial load)
@@ -97,6 +148,54 @@ export const DocumentProvider = ({ children }: { children: ReactNode }) => {
   const closeDocument = useCallback(() => {
     setActiveDocument(null);
   }, []);
+
+  const currentPool = useMemo(() => {
+    if (!activeDocument) return documents;
+    const sameTypeDocs = documents.filter((d: DocumentRecord) => d.type === activeDocument.type);
+    return sameTypeDocs.length > 1 ? sameTypeDocs : documents;
+  }, [activeDocument, documents]);
+
+  const currentIndex = activeDocument ? currentPool.findIndex((d: DocumentRecord) => d.id === activeDocument.id) : -1;
+  const hasNextDocument = currentIndex >= 0 && currentIndex < currentPool.length - 1;
+  const hasPrevDocument = currentIndex > 0;
+  const currentDocumentIndex = currentIndex >= 0 ? currentIndex + 1 : 1;
+  const totalDocumentsCount = currentPool.length;
+
+  const openNextDocument = useCallback(() => {
+    if (activeDocument) {
+      const idx = currentPool.findIndex((d: DocumentRecord) => d.id === activeDocument.id);
+      if (idx >= 0 && idx < currentPool.length - 1) {
+        openDocument(currentPool[idx + 1]);
+      }
+    }
+  }, [activeDocument, currentPool, openDocument]);
+
+  const openPrevDocument = useCallback(() => {
+    if (activeDocument) {
+      const idx = currentPool.findIndex((d: DocumentRecord) => d.id === activeDocument.id);
+      if (idx > 0) {
+        openDocument(currentPool[idx - 1]);
+      }
+    }
+  }, [activeDocument, currentPool, openDocument]);
+
+  const openDocumentFromExternalUri = useCallback(async (uri: string): Promise<DocumentRecord | null> => {
+    try {
+      const doc = await importDocumentFromUri(uri);
+      if (doc) {
+        setDocuments((prev) => {
+          const filtered = prev.filter((d) => d.uri !== doc.uri && d.name !== doc.name);
+          return [doc, ...filtered];
+        });
+        openDocument(doc);
+        return doc;
+      }
+      return null;
+    } catch (e) {
+      console.warn('Failed to open document from external uri:', e);
+      return null;
+    }
+  }, [openDocument]);
 
   const toggleFavourite = useCallback((id: string) => {
     setDocuments((prev) =>
@@ -208,17 +307,29 @@ export const DocumentProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const importDocument = useCallback(async (): Promise<DocumentRecord | null> => {
-    const doc = await pickDocumentFromSystem();
-    if (doc) {
-      setDocuments((prev) => [doc, ...prev]);
-      return doc;
+    const pickedDocs = await pickDocumentsFromSystem();
+    if (pickedDocs.length > 0) {
+      setDocuments((prev) => {
+        const existingUris = new Set(prev.map((d) => d.uri));
+        const newItems = pickedDocs.filter((d) => !existingUris.has(d.uri));
+        return [...newItems, ...prev];
+      });
+      openDocument(pickedDocs[0]);
+      return pickedDocs[0];
     }
     return null;
+  }, [openDocument]);
+
+  const clearAllDocuments = useCallback(async () => {
+    setDocuments([]);
+    setActiveDocument(null);
+    setSelectedIds([]);
+    await saveDocumentsToStorage([]);
   }, []);
 
   const resetToSampleCorpus = useCallback(async () => {
-    setDocuments(SAMPLE_DOCUMENTS);
-    await saveDocumentsToStorage(SAMPLE_DOCUMENTS);
+    setDocuments([]);
+    await saveDocumentsToStorage([]);
   }, []);
 
   const toggleSelection = useCallback((id: string) => {
@@ -251,9 +362,31 @@ export const DocumentProvider = ({ children }: { children: ReactNode }) => {
 
   const rescanDocuments = useCallback(async () => {
     setIsScanning(true);
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    setIsScanning(false);
-  }, []);
+    try {
+      const currentSaf = authorizedFolderUri || (await loadAuthorizedFolderUri());
+      const { documents: scanned, authorizedUri } = await scanStorageDirectory(currentSaf, true);
+      if (authorizedUri && authorizedUri !== authorizedFolderUri) {
+        setAuthorizedFolderUri(authorizedUri);
+        await saveAuthorizedFolderUri(authorizedUri);
+      }
+      if (scanned && scanned.length > 0) {
+        setDocuments((prev) => {
+          const prevMap = new Map(prev.map((d) => [d.uri, d]));
+          const merged = [...prev];
+          for (const item of scanned) {
+            if (!prevMap.has(item.uri)) {
+              merged.push(item);
+            }
+          }
+          return merged;
+        });
+      }
+    } catch (err) {
+      console.warn('Rescan error:', err);
+    } finally {
+      setIsScanning(false);
+    }
+  }, [authorizedFolderUri]);
 
   return (
     <DocumentContext.Provider
@@ -275,6 +408,13 @@ export const DocumentProvider = ({ children }: { children: ReactNode }) => {
         clearSelection,
         openDocument,
         closeDocument,
+        openNextDocument,
+        openPrevDocument,
+        hasNextDocument,
+        hasPrevDocument,
+        currentDocumentIndex,
+        totalDocumentsCount,
+        openDocumentFromExternalUri,
         toggleFavourite,
         removeFromRecents,
         deleteFromDevice,
@@ -284,11 +424,13 @@ export const DocumentProvider = ({ children }: { children: ReactNode }) => {
         addBookmark,
         removeBookmark,
         importDocument,
+        clearAllDocuments,
         resetToSampleCorpus,
         bulkDelete,
         bulkShare,
         isScanning,
         isLoadedFromStorage,
+        authorizedFolderUri,
         rescanDocuments,
       }}
     >

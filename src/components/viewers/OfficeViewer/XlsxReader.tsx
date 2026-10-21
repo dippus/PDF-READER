@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
-import { ChevronLeft, Share2, Printer, Table } from 'lucide-react-native';
+import { ChevronLeft, Printer, Table, ExternalLink, SkipBack, SkipForward, ZoomIn, ZoomOut } from 'lucide-react-native';
 import { DocumentRecord } from '../../../types/document';
 import { useGlassTheme } from '../../../context/ThemeContext';
-import { shareFileNative, printDocumentNative, readDocumentTextContent, parseCsvContent } from '../../../services/fileService';
+import { useDocuments } from '../../../context/DocumentContext';
+import { openDocumentInExternalApp, printDocumentNative } from '../../../services/fileService';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { parseWorkbook } from '../../../services/documentParser';
 import { GlassSurface } from '../../common/GlassSurface';
 
 interface XlsxReaderProps {
@@ -13,53 +16,56 @@ interface XlsxReaderProps {
 
 export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
   const { theme } = useGlassTheme();
+  const insets = useSafeAreaInsets();
+  const {
+    openNextDocument,
+    openPrevDocument,
+    hasNextDocument,
+    hasPrevDocument,
+    currentDocumentIndex,
+    totalDocumentsCount,
+  } = useDocuments();
   const [activeSheet, setActiveSheet] = useState('Sheet1');
   const [sheets, setSheets] = useState<string[]>(['Sheet1']);
   const [gridData, setGridData] = useState<string[][]>([]);
+  const [rowsBySheet, setRowsBySheet] = useState<Record<string, string[][]>>({});
+  const [parseError, setParseError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-
-  const defaultSampleRows = [
-    ['Category', 'Budget (USD)', 'Actual (USD)', 'Variance (%)', 'Status'],
-    ['Engineering', '120,000', '114,500', '-4.5%', 'Under Budget'],
-    ['Product & Design', '45,000', '44,200', '-1.7%', 'On Track'],
-    ['Quality Assurance', '32,000', '31,800', '-0.6%', 'On Track'],
-    ['Security Audit', '25,000', '25,000', '0.0%', 'Balanced'],
-    ['Infrastructure & Ops', '60,000', '63,400', '+5.6%', 'Review'],
-    ['Total', '282,000', '278,900', '-1.1%', 'Healthy'],
-  ];
+  const [cellScale, setCellScale] = useState<number>(1.0);
 
   useEffect(() => {
     let isMounted = true;
     (async () => {
       setIsLoading(true);
-      const content = await readDocumentTextContent(document.uri);
-      if (isMounted) {
-        if (content && content.trim().length > 0) {
-          const parsed = parseCsvContent(content);
-          if (parsed.length > 0) {
-            setGridData(parsed);
-            setSheets(['Data', 'Summary']);
-            setIsLoading(false);
-            return;
-          }
+      try {
+        const parsed = await parseWorkbook(document.uri, document.name);
+        if (isMounted) {
+          setSheets(parsed.sheets);
+          setRowsBySheet(parsed.rowsBySheet);
+          const first = parsed.sheets[0] || 'Sheet1';
+          setActiveSheet(first);
+          setGridData(parsed.rowsBySheet[first] || []);
         }
-        // Fallback to sample
-        setGridData(defaultSampleRows);
-        setSheets(['Overview', 'Monthly Breakdown', 'Department Totals']);
-        setIsLoading(false);
+      } catch (error) {
+        if (isMounted) {
+          setGridData([]);
+          setParseError(error instanceof Error ? error.message : 'Could not read this spreadsheet.');
+        }
+      } finally {
+        if (isMounted) setIsLoading(false);
       }
     })();
     return () => {
       isMounted = false;
     };
-  }, [document.uri]);
+  }, [document.uri, document.name]);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       {/* Top Bar */}
-      <GlassSurface borderRadius={0} style={styles.topBar}>
+      <GlassSurface borderRadius={0} style={[styles.topBar, { paddingTop: Math.max(12, insets.top) }]}>
         <View style={styles.topBarLeft}>
-          <TouchableOpacity onPress={onBack} style={styles.backBtn}>
+          <TouchableOpacity onPress={onBack} style={styles.backBtn} accessibilityLabel="Back">
             <ChevronLeft size={22} color={theme.colors.textPrimary} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
@@ -67,24 +73,64 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
               {document.name}
             </Text>
             <Text style={[styles.subTitle, { color: theme.colors.textSecondary }]}>
-              {gridData.length} rows • {gridData[0]?.length || 0} columns • Spreadsheet
+              Doc {currentDocumentIndex} of {totalDocumentsCount} • {gridData.length} rows • {gridData[0]?.length || 0} cols
             </Text>
           </View>
         </View>
 
         <View style={styles.topBarRight}>
+          {/* Prev Document */}
           <TouchableOpacity
-            onPress={() => printDocumentNative(document.uri, document.name)}
-            style={styles.iconBtn}
+            onPress={openPrevDocument}
+            disabled={!hasPrevDocument}
+            style={[styles.iconBtn, !hasPrevDocument && { opacity: 0.3 }]}
+            accessibilityLabel="Previous Document"
           >
-            <Printer size={18} color={theme.colors.textSecondary} />
+            <SkipBack size={17} color={theme.colors.textPrimary} />
+          </TouchableOpacity>
+
+          {/* Next Document */}
+          <TouchableOpacity
+            onPress={openNextDocument}
+            disabled={!hasNextDocument}
+            style={[styles.iconBtn, !hasNextDocument && { opacity: 0.3 }]}
+            accessibilityLabel="Next Document"
+          >
+            <SkipForward size={17} color={theme.colors.textPrimary} />
+          </TouchableOpacity>
+
+          {/* Zoom Out Cells */}
+          <TouchableOpacity
+            onPress={() => setCellScale((s) => Math.max(0.7, Number((s - 0.15).toFixed(2))))}
+            style={styles.iconBtn}
+            accessibilityLabel="Zoom table out"
+          >
+            <ZoomOut size={17} color={theme.colors.textSecondary} />
+          </TouchableOpacity>
+
+          {/* Zoom In Cells */}
+          <TouchableOpacity
+            onPress={() => setCellScale((s) => Math.min(2.0, Number((s + 0.15).toFixed(2))))}
+            style={styles.iconBtn}
+            accessibilityLabel="Zoom table in"
+          >
+            <ZoomIn size={17} color={theme.colors.textSecondary} />
           </TouchableOpacity>
 
           <TouchableOpacity
-            onPress={() => shareFileNative(document.uri, document.name)}
+            onPress={() => printDocumentNative(document.uri, document.name)}
             style={styles.iconBtn}
+            accessibilityLabel="Print"
           >
-            <Share2 size={18} color={theme.colors.textSecondary} />
+            <Printer size={17} color={theme.colors.textSecondary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => openDocumentInExternalApp(document.uri, document.name)}
+            style={styles.iconBtn}
+            accessibilityLabel="Open with Excel"
+          >
+            <ExternalLink size={17} color={theme.colors.accent} />
           </TouchableOpacity>
         </View>
       </GlassSurface>
@@ -94,7 +140,7 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
         {sheets.map((s) => (
           <TouchableOpacity
             key={s}
-            onPress={() => setActiveSheet(s)}
+            onPress={() => { setActiveSheet(s); setGridData(rowsBySheet[s] || []); }}
             style={[
               styles.tabBtn,
               activeSheet === s && {
@@ -124,7 +170,7 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
             Parsing spreadsheet cells...
           </Text>
         </View>
-      ) : (
+      ) : gridData.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={true} style={styles.horizontalScroll}>
           <ScrollView showsVerticalScrollIndicator={true}>
             <View style={styles.gridContainer}>
@@ -152,7 +198,8 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
                         style={[
                           styles.cell,
                           isHeader && styles.headerCell,
-                          cIdx === 0 && { width: 140 },
+                          { width: Math.round(120 * cellScale) },
+                          cIdx === 0 && { width: Math.round(140 * cellScale) },
                         ]}
                       >
                         <Text
@@ -160,7 +207,9 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
                             styles.cellText,
                             isHeader && styles.headerCellText,
                             isTotal && { fontWeight: '700' },
+                            { fontSize: Math.round(13 * cellScale) },
                           ]}
+                          selectable
                         >
                           {cell}
                         </Text>
@@ -172,6 +221,47 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
             </View>
           </ScrollView>
         </ScrollView>
+      ) : (
+        <View style={styles.binaryCardContainer}>
+          <View
+            style={[
+              styles.binaryIconWrapper,
+              { backgroundColor: theme.colors.success + '20', borderColor: theme.colors.success },
+            ]}
+          >
+            <Table size={44} color={theme.colors.success} />
+          </View>
+          <Text style={[styles.binaryTitle, { color: theme.colors.textPrimary }]}>
+            {document.name}
+          </Text>
+          <Text style={[styles.binaryMeta, { color: theme.colors.textSecondary }]}>
+            {parseError || `Spreadsheet • ${(document.sizeBytes / 1024).toFixed(1)} KB`}
+          </Text>
+          <Text style={[styles.binaryDesc, { color: theme.colors.textSecondary }]}>
+            This binary spreadsheet is ready to open in Microsoft Excel, Google Sheets, or WPS Office.
+          </Text>
+
+          <TouchableOpacity
+            onPress={() => openDocumentInExternalApp(document.uri, document.name)}
+            style={[styles.primaryActionBtn, { backgroundColor: theme.colors.accent }]}
+          >
+            <ExternalLink size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
+            <Text style={styles.primaryActionBtnText}>Open with Office App</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => printDocumentNative(document.uri, document.name)}
+            style={[
+              styles.secondaryActionBtn,
+              { borderColor: theme.colors.glassBorder, backgroundColor: theme.colors.glassSurfaceHover },
+            ]}
+          >
+            <Printer size={16} color={theme.colors.textPrimary} style={{ marginRight: 6 }} />
+            <Text style={[styles.secondaryActionBtnText, { color: theme.colors.textPrimary }]}>
+              Print / Export
+            </Text>
+          </TouchableOpacity>
+        </View>
       )}
     </View>
   );
@@ -298,5 +388,62 @@ const styles = StyleSheet.create({
   headerCellText: {
     fontWeight: '700',
     color: '#0F172A',
+  },
+  binaryCardContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
+  },
+  binaryIconWrapper: {
+    width: 80,
+    height: 80,
+    borderRadius: 24,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  binaryTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  binaryMeta: {
+    fontSize: 13,
+    marginBottom: 12,
+  },
+  binaryDesc: {
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
+    maxWidth: 320,
+    marginBottom: 28,
+  },
+  primaryActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  primaryActionBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  secondaryActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  secondaryActionBtnText: {
+    fontWeight: '600',
+    fontSize: 14,
   },
 });

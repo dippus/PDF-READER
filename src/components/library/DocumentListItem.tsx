@@ -7,11 +7,29 @@ import {
   CheckCircle2,
   Circle,
   FileText,
+  Folder,
 } from 'lucide-react-native';
 import { DocumentRecord } from '../../types/document';
 import { useGlassTheme } from '../../context/ThemeContext';
 import { FORMAT_REGISTRY } from '../../constants/formats';
 import { GlassSurface } from '../common/GlassSurface';
+
+const getParentFolder = (uri: string): string => {
+  try {
+    const decoded = decodeURIComponent(uri);
+    const clean = decoded.replace(/\?.*$/, '');
+    const parts = clean.split(/[\\/]/).filter(Boolean);
+    if (parts.length >= 2) {
+      const parent = parts[parts.length - 2];
+      const cleanParent = parent.replace(/^.*%3A|^.*:/, '').trim();
+      const lower = cleanParent.toLowerCase();
+      if (cleanParent && !['0', 'emulated', 'storage', 'file', 'content', 'items', 'cache', 'files'].includes(lower)) {
+        return cleanParent;
+      }
+    }
+  } catch {}
+  return '';
+};
 
 interface DocumentListItemProps {
   document: DocumentRecord;
@@ -34,8 +52,9 @@ export const DocumentListItem = ({
   isSelected,
   onToggleSelect,
 }: DocumentListItemProps) => {
-  const { theme } = useGlassTheme();
+  const { theme, isDark } = useGlassTheme();
   const format = FORMAT_REGISTRY[document.type];
+  const parentFolder = getParentFolder(document.uri);
 
   return (
     <TouchableOpacity
@@ -45,15 +64,15 @@ export const DocumentListItem = ({
       style={styles.wrapper}
     >
       <GlassSurface
-        borderRadius={theme.radius.lg}
+        borderRadius={18}
         style={[
           styles.surface,
           isSelected && {
             borderColor: theme.colors.accent,
-            backgroundColor: theme.colors.accent + '15',
+            backgroundColor: theme.colors.accent + '22',
           },
         ]}
-        intensity={20}
+        intensity={35}
         highlighted={isSelected}
       >
         {/* Selection Checkbox */}
@@ -76,8 +95,8 @@ export const DocumentListItem = ({
           style={[
             styles.typeBadge,
             {
-              backgroundColor: format.color + '22',
-              borderColor: format.color + '66',
+              backgroundColor: format.color + '18',
+              borderColor: format.color + '55',
             },
           ]}
         >
@@ -117,6 +136,32 @@ export const DocumentListItem = ({
                 </Text>
               </>
             )}
+            {parentFolder ? (
+              <>
+                <Text style={[styles.dot, { color: theme.colors.textMuted }]}>•</Text>
+                <View
+                  style={[
+                    styles.folderBadge,
+                    {
+                      backgroundColor: isDark
+                        ? 'rgba(56, 189, 248, 0.12)'
+                        : 'rgba(2, 132, 199, 0.08)',
+                      borderColor: isDark
+                        ? 'rgba(56, 189, 248, 0.28)'
+                        : 'rgba(2, 132, 199, 0.20)',
+                    },
+                  ]}
+                >
+                  <Folder size={10} color={theme.colors.accent} style={{ marginRight: 3 }} />
+                  <Text
+                    style={[styles.folderText, { color: theme.colors.accent }]}
+                    numberOfLines={1}
+                  >
+                    {parentFolder}
+                  </Text>
+                </View>
+              </>
+            ) : null}
           </View>
         </View>
 
@@ -216,5 +261,23 @@ const styles = StyleSheet.create({
   },
   actionBtn: {
     padding: 6,
+  },
+  folderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    maxWidth: 120,
+  },
+  folderBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    maxWidth: 130,
+  },
+  folderText: {
+    fontSize: 10,
+    fontWeight: '700',
   },
 });

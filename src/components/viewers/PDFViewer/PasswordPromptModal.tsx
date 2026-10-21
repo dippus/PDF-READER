@@ -70,7 +70,7 @@ export const PasswordPromptModal = ({
             Password Protected File
           </Text>
           <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]} numberOfLines={2}>
-            "{filename}" is encrypted. Enter the password to view this document.
+            &quot;{filename}&quot; is encrypted. Enter the password to view this document.
           </Text>
 
           <View style={styles.inputContainer}>

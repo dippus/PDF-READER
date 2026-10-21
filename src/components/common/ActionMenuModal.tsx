@@ -14,6 +14,7 @@ import { DocumentRecord } from '../../types/document';
 import { useGlassTheme } from '../../context/ThemeContext';
 import { FORMAT_REGISTRY } from '../../constants/formats';
 import { GlassSurface } from './GlassSurface';
+import { BlurView } from 'expo-blur';
 
 interface ActionMenuModalProps {
   visible: boolean;
@@ -54,6 +55,7 @@ export const ActionMenuModal = ({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
+        <BlurView intensity={25} tint="dark" style={StyleSheet.absoluteFill} />
         <TouchableOpacity style={styles.dismissOverlay} onPress={onClose} />
 
         <GlassSurface
@@ -201,7 +203,7 @@ export const ActionMenuModal = ({
             >
               <Trash2 size={20} color={theme.colors.danger} />
               <Text style={[styles.actionLabel, { color: theme.colors.danger, fontWeight: '700' }]}>
-                Delete from Device
+                Remove from Library
               </Text>
             </TouchableOpacity>
           </View>

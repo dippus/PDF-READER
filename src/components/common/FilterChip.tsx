@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useGlassTheme } from '../../context/ThemeContext';
 import { GlassSurface } from './GlassSurface';
 
@@ -27,18 +27,16 @@ export const FilterChip = ({
         borderWidth={1}
         style={[
           styles.surface,
-          {
-            borderColor: isSelected ? theme.colors.accent : theme.colors.glassBorder,
-            backgroundColor: isSelected
-              ? theme.colors.accent + '28' // 16% accent tint
-              : theme.colors.glassSurface,
+          isSelected && {
+            borderColor: theme.colors.accent,
+            backgroundColor: theme.colors.accent + '24',
           },
         ]}
+        intensity={isSelected ? 45 : 30}
+        highlighted={isSelected}
       >
         {badgeColor && (
-          <GlassSurface
-            borderRadius={4}
-            borderWidth={0}
+          <View
             style={[styles.dot, { backgroundColor: badgeColor }]}
           />
         )}
@@ -72,14 +70,14 @@ export const FilterChip = ({
 
 const styles = StyleSheet.create({
   container: {
-    marginRight: 8,
+    marginRight: 7,
   },
   surface: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    gap: 5,
   },
   dot: {
     width: 7,

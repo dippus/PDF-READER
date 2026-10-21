@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
-import { ChevronLeft, Share2, Printer, FileText } from 'lucide-react-native';
+import { ChevronLeft, Printer, FileText, SkipBack, SkipForward, ZoomIn, ZoomOut, ExternalLink } from 'lucide-react-native';
 import { DocumentRecord } from '../../../types/document';
 import { useGlassTheme } from '../../../context/ThemeContext';
-import { shareFileNative, printDocumentNative, readDocumentTextContent } from '../../../services/fileService';
+import { useDocuments } from '../../../context/DocumentContext';
+import { openDocumentInExternalApp, printDocumentNative } from '../../../services/fileService';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { parseDocxText } from '../../../services/documentParser';
 import { GlassSurface } from '../../common/GlassSurface';
 
 interface DocxReaderProps {
@@ -13,8 +16,19 @@ interface DocxReaderProps {
 
 export const DocxReader = ({ document, onBack }: DocxReaderProps) => {
   const { theme } = useGlassTheme();
+  const insets = useSafeAreaInsets();
+  const {
+    openNextDocument,
+    openPrevDocument,
+    hasNextDocument,
+    hasPrevDocument,
+    currentDocumentIndex,
+    totalDocumentsCount,
+  } = useDocuments();
   const [extractedText, setExtractedText] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [parseError, setParseError] = useState<string | null>(null);
+  const [fontSize, setFontSize] = useState<number>(15);
 
   const cleanDocTitle = document.name.replace(/\.[^/.]+$/, '').replace(/_/g, ' ');
 
@@ -22,16 +36,13 @@ export const DocxReader = ({ document, onBack }: DocxReaderProps) => {
     let isMounted = true;
     (async () => {
       setIsLoading(true);
-      const text = await readDocumentTextContent(document.uri);
-      if (isMounted) {
-        if (text && text.trim().length > 0) {
-          // If the text contains readable characters
-          const printable = text.replace(/[^\x20-\x7E\n\r\t]/g, ' ').replace(/\s+/g, ' ').trim();
-          if (printable.length > 20) {
-            setExtractedText(printable);
-          }
-        }
-        setIsLoading(false);
+      try {
+        const text = await parseDocxText(document.uri);
+        if (isMounted) setExtractedText(text);
+      } catch (error) {
+        if (isMounted) setParseError(error instanceof Error ? error.message : 'Could not read this Word file.');
+      } finally {
+        if (isMounted) setIsLoading(false);
       }
     })();
     return () => {
@@ -39,12 +50,14 @@ export const DocxReader = ({ document, onBack }: DocxReaderProps) => {
     };
   }, [document.uri]);
 
+  const paragraphs = extractedText ? extractedText.split('\n\n').filter(Boolean) : [];
+
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       {/* Top Bar */}
-      <GlassSurface borderRadius={0} style={styles.topBar}>
+      <GlassSurface borderRadius={0} style={[styles.topBar, { paddingTop: Math.max(12, insets.top) }]}>
         <View style={styles.topBarLeft}>
-          <TouchableOpacity onPress={onBack} style={styles.backBtn}>
+          <TouchableOpacity onPress={onBack} style={styles.backBtn} accessibilityLabel="Back">
             <ChevronLeft size={22} color={theme.colors.textPrimary} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
@@ -52,24 +65,64 @@ export const DocxReader = ({ document, onBack }: DocxReaderProps) => {
               {document.name}
             </Text>
             <Text style={[styles.subTitle, { color: theme.colors.textSecondary }]}>
-              Word Document • Offline Reader
+              Doc {currentDocumentIndex} of {totalDocumentsCount} • Word Document
             </Text>
           </View>
         </View>
 
         <View style={styles.topBarRight}>
+          {/* Prev Document */}
           <TouchableOpacity
-            onPress={() => printDocumentNative(document.uri, document.name)}
-            style={styles.iconBtn}
+            onPress={openPrevDocument}
+            disabled={!hasPrevDocument}
+            style={[styles.iconBtn, !hasPrevDocument && { opacity: 0.3 }]}
+            accessibilityLabel="Previous Document"
           >
-            <Printer size={18} color={theme.colors.textSecondary} />
+            <SkipBack size={17} color={theme.colors.textPrimary} />
+          </TouchableOpacity>
+
+          {/* Next Document */}
+          <TouchableOpacity
+            onPress={openNextDocument}
+            disabled={!hasNextDocument}
+            style={[styles.iconBtn, !hasNextDocument && { opacity: 0.3 }]}
+            accessibilityLabel="Next Document"
+          >
+            <SkipForward size={17} color={theme.colors.textPrimary} />
+          </TouchableOpacity>
+
+          {/* Zoom Out Font */}
+          <TouchableOpacity
+            onPress={() => setFontSize((s) => Math.max(12, s - 2))}
+            style={styles.iconBtn}
+            accessibilityLabel="Zoom text out"
+          >
+            <ZoomOut size={17} color={theme.colors.textSecondary} />
+          </TouchableOpacity>
+
+          {/* Zoom In Font */}
+          <TouchableOpacity
+            onPress={() => setFontSize((s) => Math.min(28, s + 2))}
+            style={styles.iconBtn}
+            accessibilityLabel="Zoom text in"
+          >
+            <ZoomIn size={17} color={theme.colors.textSecondary} />
           </TouchableOpacity>
 
           <TouchableOpacity
-            onPress={() => shareFileNative(document.uri, document.name)}
+            onPress={() => printDocumentNative(document.uri, document.name)}
             style={styles.iconBtn}
+            accessibilityLabel="Print"
           >
-            <Share2 size={18} color={theme.colors.textSecondary} />
+            <Printer size={17} color={theme.colors.textSecondary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => openDocumentInExternalApp(document.uri, document.name)}
+            style={styles.iconBtn}
+            accessibilityLabel="Open with Microsoft Word"
+          >
+            <ExternalLink size={17} color={theme.colors.accent} />
           </TouchableOpacity>
         </View>
       </GlassSurface>
@@ -83,7 +136,7 @@ export const DocxReader = ({ document, onBack }: DocxReaderProps) => {
           </Text>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={true}>
           <View style={styles.docPage}>
             <View style={styles.docHeaderBadge}>
               <FileText size={16} color="#2563EB" />
@@ -92,36 +145,46 @@ export const DocxReader = ({ document, onBack }: DocxReaderProps) => {
 
             <Text style={styles.heading1}>{cleanDocTitle}</Text>
             <Text style={styles.metaLine}>
-              Modified: {new Date(document.modifiedAt).toLocaleDateString()} • Size: {(document.sizeBytes / 1024).toFixed(1)} KB
+              Modified: {new Date(document.modifiedAt).toLocaleDateString()} • Size: {(document.sizeBytes / 1024).toFixed(1)} KB • {paragraphs.length} paragraphs
             </Text>
+
+            {/* Samsung Files style 1-Tap Original View Button */}
+            <TouchableOpacity
+              onPress={() => openDocumentInExternalApp(document.uri, document.name)}
+              style={styles.openExternalBanner}
+              activeOpacity={0.8}
+            >
+              <ExternalLink size={15} color="#2563EB" />
+              <Text style={styles.openExternalBannerText}>Open in Microsoft Word / Office App</Text>
+            </TouchableOpacity>
 
             <View style={styles.divider} />
 
-            {extractedText ? (
-              <Text style={styles.paragraph}>{extractedText}</Text>
+            {paragraphs.length > 0 ? (
+              paragraphs.map((p, pIdx) => (
+                <Text
+                  key={pIdx}
+                  style={[
+                    styles.paragraph,
+                    { fontSize, lineHeight: Math.round(fontSize * 1.6) },
+                  ]}
+                  selectable
+                >
+                  {p}
+                </Text>
+              ))
             ) : (
-              <>
-                <Text style={styles.heading2}>1. Document Overview</Text>
+              <View style={styles.emptyCard}>
                 <Text style={styles.paragraph}>
-                  This is the formatted offline presentation of "{document.name}".
-                  The document layout engine isolates local document access, verifying content integrity
-                  and ensuring smooth reading without network dependencies.
+                  {parseError || 'This Word document contains complex binary formatting.'}
                 </Text>
-
-                <Text style={styles.heading2}>2. Section & Content Details</Text>
-                <View style={styles.bulletList}>
-                  <Text style={styles.bulletItem}>• Document Title: {cleanDocTitle}</Text>
-                  <Text style={styles.bulletItem}>• File Type: Microsoft Word (.docx)</Text>
-                  <Text style={styles.bulletItem}>• Local Storage URI: {document.uri}</Text>
-                  <Text style={styles.bulletItem}>• Verified offline rendering pipeline active</Text>
-                </View>
-
-                <Text style={styles.heading2}>3. Security and Storage Policy</Text>
-                <Text style={styles.paragraph}>
-                  All document content is maintained strictly in memory and local app storage.
-                  Physical device file deletion requires explicit confirmation and cannot be triggered by merely clearing recents.
-                </Text>
-              </>
+                <TouchableOpacity
+                  onPress={() => openDocumentInExternalApp(document.uri, document.name)}
+                  style={[styles.primaryActionBtn, { backgroundColor: '#2563EB' }]}
+                >
+                  <Text style={styles.primaryActionText}>Open in Microsoft Word / Docs</Text>
+                </TouchableOpacity>
+              </View>
             )}
           </View>
         </ScrollView>
@@ -243,5 +306,37 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     color: '#334155',
+  },
+  openExternalBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    marginBottom: 16,
+  },
+  openExternalBannerText: {
+    color: '#1D4ED8',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  emptyCard: {
+    alignItems: 'center',
+    paddingVertical: 20,
+  },
+  primaryActionBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 8,
+    marginTop: 12,
+  },
+  primaryActionText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
   },
 });

@@ -1,27 +1,45 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch, Alert, TextInput } from 'react-native';
 import {
   Sun,
   Moon,
   Smartphone,
-  Shield,
+  ShieldCheck,
   Fingerprint,
   RefreshCw,
-  HardDrive,
   Database,
-  RotateCcw,
   Trash2,
   CheckCircle2,
   Lock,
+  Folder,
+  Terminal,
+  Heart,
 } from 'lucide-react-native';
 import { useGlassTheme } from '../context/ThemeContext';
 import { useSecurity } from '../context/SecurityContext';
 import { useDocuments } from '../context/DocumentContext';
 import { FORMAT_REGISTRY } from '../constants/formats';
 import { clearAllPersistentData } from '../services/storageService';
+import {
+  loadAuditLogs,
+  AuditLogEntry,
+} from '../services/auditService';
+import { SecurityAuditModal } from '../components/common/SecurityAuditModal';
 import { GlassHeader } from '../components/common/GlassHeader';
 import { GlassSurface } from '../components/common/GlassSurface';
 import { AppLogo } from '../components/common/AppLogo';
+
+const Section = ({ title, children }: { title: string; children: React.ReactNode }) => {
+  const { theme } = useGlassTheme();
+  return (
+    <View style={styles.sectionContainer}>
+      <Text style={[styles.sectionTitle, { color: theme.colors.accent }]}>{title}</Text>
+      <GlassSurface borderRadius={theme.radius.xl} style={styles.sectionCard} intensity={30}>
+        {children}
+      </GlassSurface>
+    </View>
+  );
+};
 
 export const SettingsScreen = () => {
   const {
@@ -38,38 +56,44 @@ export const SettingsScreen = () => {
     isAppLocked,
     setAppLockEnabled,
     isBiometricSupported,
+    appLockPin,
+    setAppLockPin,
   } = useSecurity();
 
   const {
-    documents,
     isScanning,
     rescanDocuments,
-    resetToSampleCorpus,
+    clearAllDocuments,
+    authorizedFolderUri,
     isLoadedFromStorage,
   } = useDocuments();
+  const [pinDraft, setPinDraft] = useState('');
+  const [pinConfirm, setPinConfirm] = useState('');
 
-  const handleResetCorpus = () => {
-    Alert.alert(
-      'Reset Test Corpus',
-      'This will reload all representative offline sample documents (multi-page PDF, password-protected PDF, Word, Excel, eBook, and corrupt file).',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Reset Now',
-          style: 'destructive',
-          onPress: async () => {
-            await resetToSampleCorpus();
-            Alert.alert('Success', 'Sample test corpus restored and persisted.');
-          },
-        },
-      ]
-    );
+  // Security & Privacy Audit Modal State
+  const [showAuditModal, setShowAuditModal] = useState(false);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+
+  useEffect(() => {
+    loadAuditLogs().then(setAuditLogs);
+  }, []);
+
+  const savePin = async () => {
+    if (!/^\d{4,8}$/.test(pinDraft) || pinDraft !== pinConfirm) {
+      Alert.alert('PIN not saved', 'Enter the same 4 to 8 digit PIN in both fields.');
+      return;
+    }
+    try {
+      await setAppLockPin(pinDraft);
+      setPinDraft(''); setPinConfirm('');
+      Alert.alert('PIN saved', 'Your PIN is stored securely on this device.');
+    } catch { Alert.alert('Could not save PIN', 'Please try again.'); }
   };
 
   const handleClearAllStorage = () => {
     Alert.alert(
       'Clear All Local Persistent Data',
-      'This will remove all saved metadata, bookmarks, annotations, and preferences from device storage.',
+      'This will remove all saved metadata, bookmarks, annotations, and indexed files from local storage.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -77,53 +101,49 @@ export const SettingsScreen = () => {
           style: 'destructive',
           onPress: async () => {
             await clearAllPersistentData();
-            await resetToSampleCorpus();
-            Alert.alert('Cleared', 'Persistent storage reset successfully.');
+            await clearAllDocuments();
+            Alert.alert('Cleared', 'All persistent data and library indexes cleared.');
           },
         },
       ]
     );
   };
 
-  const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <View style={styles.sectionContainer}>
-      <Text style={[styles.sectionTitle, { color: theme.colors.accent }]}>{title}</Text>
-      <GlassSurface borderRadius={theme.radius.xl} style={styles.sectionCard} intensity={30}>
-        {children}
-      </GlassSurface>
-    </View>
-  );
-
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <GlassHeader
-        title="Settings"
-        subtitle="Preferences, Security & Storage"
-        leftElement={<AppLogo size={34} />}
-      />
-
+    <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Brand Hero Card */}
+        <View style={styles.scrollHeader}>
+          <GlassHeader
+            title="Settings"
+            subtitle="Preferences, Security & Storage"
+            leftElement={<AppLogo size={30} />}
+          />
+        </View>
+        {/* Compact Hero Card */}
         <GlassSurface
-          borderRadius={theme.radius.xl}
+          borderRadius={theme.radius.lg}
           borderWidth={1}
-          style={styles.heroCard}
-          intensity={45}
-          elevated
+          style={styles.heroCardCompact}
+          intensity={30}
         >
-          <AppLogo size={64} style={{ marginBottom: 12 }} />
-          <Text style={[styles.heroTitle, { color: theme.colors.textPrimary }]}>
-            Offline Document Reader
-          </Text>
-          <Text style={[styles.heroSubtitle, { color: theme.colors.textSecondary }]}>
-            Glassmorphic Native Identity • Version 1.0.0
-          </Text>
-
-          <View style={[styles.persistenceBadge, { backgroundColor: theme.colors.success + '20' }]}>
-            <View style={[styles.greenDot, { backgroundColor: theme.colors.success }]} />
-            <Text style={[styles.persistenceText, { color: theme.colors.success }]}>
-              {isLoadedFromStorage ? 'Offline Persistence Mode Active' : 'Loading Storage...'}
-            </Text>
+          <View style={styles.heroRow}>
+            <AppLogo size={36} />
+            <View style={styles.heroMeta}>
+              <View style={styles.heroTitleRow}>
+                <Text style={[styles.heroTitle, { color: theme.colors.textPrimary }]}>
+                  Document Reader
+                </Text>
+                <View style={[styles.versionBadge, { backgroundColor: theme.colors.accent + '22' }]}>
+                  <Text style={[styles.versionText, { color: theme.colors.accent }]}>v1.0.0</Text>
+                </View>
+              </View>
+              <View style={styles.heroSubtitleRow}>
+                <View style={[styles.greenDot, { backgroundColor: theme.colors.success }]} />
+                <Text style={[styles.heroSubtitle, { color: theme.colors.textSecondary }]}>
+                  {isLoadedFromStorage ? '100% Offline • Local Storage Active' : 'Loading Storage...'}
+                </Text>
+              </View>
+            </View>
           </View>
         </GlassSurface>
 
@@ -201,7 +221,7 @@ export const SettingsScreen = () => {
           </View>
         </Section>
 
-        {/* Security & App Lock */}
+        {/* Security & Privacy (Clean & Compact) */}
         <Section title="SECURITY & PRIVACY">
           <View style={styles.toggleRow}>
             <View style={{ flex: 1 }}>
@@ -212,7 +232,7 @@ export const SettingsScreen = () => {
                 </Text>
               </View>
               <Text style={[styles.toggleSub, { color: theme.colors.textSecondary }]}>
-                Require authentication (PIN / Biometrics) upon opening or resuming the app.
+                Require PIN or biometric unlock
               </Text>
             </View>
             <Switch
@@ -225,57 +245,124 @@ export const SettingsScreen = () => {
           <View style={[styles.divider, { backgroundColor: theme.colors.divider }]} />
 
           <View style={styles.statusRow}>
-            <Fingerprint size={18} color={isBiometricSupported ? theme.colors.success : theme.colors.textMuted} />
+            <Fingerprint size={16} color={isBiometricSupported ? theme.colors.success : theme.colors.textMuted} />
             <Text style={[styles.statusText, { color: theme.colors.textSecondary }]}>
-              Biometrics Hardware: <Text style={{ color: isBiometricSupported ? theme.colors.success : theme.colors.textMuted, fontWeight: '700' }}>
-                {isBiometricSupported ? 'Available & Enrolled' : 'Not Configured'}
+              Biometrics: <Text style={{ color: isBiometricSupported ? theme.colors.success : theme.colors.textMuted, fontWeight: '700' }}>
+                {isBiometricSupported ? 'Hardware Enrolled' : 'Not Set'}
               </Text>
             </Text>
+          </View>
+
+          {/* Clean App PIN Row */}
+          <View style={[styles.divider, { backgroundColor: theme.colors.divider }]} />
+
+          <View style={styles.pinContainer}>
+            <Text style={[styles.pinLabelText, { color: theme.colors.textSecondary }]}>
+              App PIN ({appLockPin ? 'Configured' : 'Not Set'})
+            </Text>
+            <View style={styles.pinInputRow}>
+              <TextInput
+                value={pinDraft}
+                onChangeText={(value) => setPinDraft(value.replace(/\D/g, '').slice(0, 8))}
+                keyboardType="number-pad"
+                secureTextEntry
+                placeholder="New PIN (4-8 digits)"
+                placeholderTextColor={theme.colors.textMuted}
+                style={[styles.pinInputCompact, { color: theme.colors.textPrimary, borderColor: theme.colors.glassBorder }]}
+              />
+              <TextInput
+                value={pinConfirm}
+                onChangeText={(value) => setPinConfirm(value.replace(/\D/g, '').slice(0, 8))}
+                keyboardType="number-pad"
+                secureTextEntry
+                placeholder="Confirm"
+                placeholderTextColor={theme.colors.textMuted}
+                style={[styles.pinInputCompact, { color: theme.colors.textPrimary, borderColor: theme.colors.glassBorder }]}
+              />
+              <TouchableOpacity
+                onPress={savePin}
+                style={[styles.pinSaveBtn, { backgroundColor: theme.colors.accent }]}
+              >
+                <Text style={styles.pinSaveBtnText}>Save</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Compact Zero Network Leak Row */}
+          <View style={[styles.divider, { backgroundColor: theme.colors.divider }]} />
+
+          <View style={styles.compactAuditRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+              <ShieldCheck size={18} color={theme.colors.success} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.compactTitle, { color: theme.colors.textPrimary }]}>
+                  Zero Network Leak
+                </Text>
+                <Text style={[styles.compactSub, { color: theme.colors.textMuted }]} numberOfLines={1}>
+                  100% Offline • 0 Net Traffic • Sandboxed
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              onPress={() => setShowAuditModal(true)}
+              style={[styles.compactAuditBtn, { backgroundColor: theme.colors.glassSurfaceHover, borderColor: theme.colors.glassBorder }]}
+            >
+              <Terminal size={13} color={theme.colors.accent} />
+              <Text style={[styles.compactAuditBtnText, { color: theme.colors.accent }]}>Logs</Text>
+            </TouchableOpacity>
           </View>
         </Section>
 
-        {/* Offline Persistence & Local Storage */}
-        <Section title="PERSISTENCE & LOCAL DATA">
-          <View style={styles.statusRow}>
-            <Database size={18} color={theme.colors.accent} />
-            <Text style={[styles.statusText, { color: theme.colors.textPrimary }]}>
-              AsyncStorage Persistence: <Text style={{ color: theme.colors.success, fontWeight: '700' }}>Active</Text>
+        {/* Persistence & Local Storage (Compact, No Overlap) */}
+        <Section title="PERSISTENCE & STORAGE">
+          <View style={styles.compactRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+              <Database size={16} color={theme.colors.accent} />
+              <Text style={[styles.compactTitle, { color: theme.colors.textPrimary }]}>
+                Offline Database
+              </Text>
+            </View>
+            <View style={[styles.pillBadge, { backgroundColor: theme.colors.success + '20' }]}>
+              <View style={[styles.greenDot, { backgroundColor: theme.colors.success }]} />
+              <Text style={[styles.pillBadgeText, { color: theme.colors.success }]}>Active</Text>
+            </View>
+          </View>
+
+          <View style={[styles.divider, { backgroundColor: theme.colors.divider }]} />
+
+          <View style={styles.compactRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+              <Folder size={16} color={authorizedFolderUri ? theme.colors.success : theme.colors.textMuted} />
+              <Text style={[styles.compactTitle, { color: theme.colors.textPrimary }]} numberOfLines={1}>
+                Library Folder
+              </Text>
+            </View>
+            <Text style={[styles.pillBadgeText, { color: authorizedFolderUri ? theme.colors.success : theme.colors.textMuted }]}>
+              {authorizedFolderUri ? 'Configured' : 'Default Scoped'}
             </Text>
           </View>
 
-          <Text style={[styles.storageSub, { color: theme.colors.textSecondary }]}>
-            All document bookmarks, reading pages, favourites, and annotations are automatically saved locally.
-          </Text>
+          <View style={[styles.divider, { backgroundColor: theme.colors.divider }]} />
 
-          <View style={styles.buttonStack}>
+          <View style={styles.storageActionRow}>
             <TouchableOpacity
               onPress={rescanDocuments}
               disabled={isScanning}
-              style={[styles.actionButton, { backgroundColor: theme.colors.glassSurfaceHover, borderColor: theme.colors.glassBorder }]}
+              style={[styles.storageActionBtn, { backgroundColor: theme.colors.glassSurfaceHover, borderColor: theme.colors.glassBorder }]}
             >
-              <RefreshCw size={16} color={theme.colors.textPrimary} style={isScanning ? styles.rotating : undefined} />
-              <Text style={[styles.actionButtonText, { color: theme.colors.textPrimary }]}>
-                {isScanning ? 'Scanning Storage...' : 'Rescan Authorized Locations'}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={handleResetCorpus}
-              style={[styles.actionButton, { backgroundColor: theme.colors.glassSurfaceHover, borderColor: theme.colors.glassBorder }]}
-            >
-              <RotateCcw size={16} color={theme.colors.accent} />
-              <Text style={[styles.actionButtonText, { color: theme.colors.accent }]}>
-                Restore Sample Test Corpus
+              <RefreshCw size={14} color={theme.colors.accent} style={isScanning ? styles.rotating : undefined} />
+              <Text style={[styles.storageActionBtnText, { color: theme.colors.accent }]}>
+                {isScanning ? 'Scanning...' : 'Rescan Storage'}
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               onPress={handleClearAllStorage}
-              style={[styles.actionButton, { backgroundColor: theme.colors.danger + '18', borderColor: theme.colors.danger + '40' }]}
+              style={[styles.storageActionBtn, { backgroundColor: theme.colors.danger + '15', borderColor: theme.colors.danger + '35' }]}
             >
-              <Trash2 size={16} color={theme.colors.danger} />
-              <Text style={[styles.actionButtonText, { color: theme.colors.danger }]}>
-                Clear All Persistent Data
+              <Trash2 size={14} color={theme.colors.danger} />
+              <Text style={[styles.storageActionBtnText, { color: theme.colors.danger }]}>
+                Clear Cache
               </Text>
             </TouchableOpacity>
           </View>
@@ -300,20 +387,22 @@ export const SettingsScreen = () => {
           </View>
         </Section>
 
-        {/* Privacy & Zero Leakage Assurance */}
-        <Section title="SECURITY AUDIT: ZERO NETWORK LEAK">
-          <View style={styles.privacyBox}>
-            <Shield size={26} color={theme.colors.success} style={{ marginBottom: 8 }} />
-            <Text style={[styles.privacyTitle, { color: theme.colors.textPrimary }]}>
-              100% Offline-First Architecture
-            </Text>
-            <Text style={[styles.privacyDesc, { color: theme.colors.textSecondary }]}>
-              This application declares zero internet permissions and has zero cloud APIs or tracking telemetry.
-              All file operations, PDF annotations, and reading histories remain strictly inside your device.
-            </Text>
-          </View>
-        </Section>
+        {/* Made with Heart by Dippu Footer */}
+        <View style={styles.footerContainer}>
+          <Text style={[styles.footerText, { color: theme.colors.textMuted }]}>Made with</Text>
+          <Heart size={14} color="#EF4444" fill="#EF4444" style={styles.heartIcon} />
+          <Text style={[styles.footerText, { color: theme.colors.textMuted }]}>by</Text>
+          <Text style={[styles.footerAuthor, { color: theme.colors.textPrimary }]}>Dippu</Text>
+        </View>
       </ScrollView>
+
+      {/* Security & Privacy Audit Logs Viewer Modal */}
+      <SecurityAuditModal
+        visible={showAuditModal}
+        logs={auditLogs}
+        onLogsUpdated={setAuditLogs}
+        onClose={() => setShowAuditModal(false)}
+      />
     </View>
   );
 };
@@ -323,42 +412,60 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: 16,
+    paddingHorizontal: 16,
     paddingBottom: 120,
   },
-  heroCard: {
+  scrollHeader: {
+    marginHorizontal: -16,
+    marginBottom: 16,
+  },
+  heroCardCompact: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    marginBottom: 16,
+  },
+  heroRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    padding: 24,
-    marginBottom: 20,
+    gap: 12,
+  },
+  heroMeta: {
+    flex: 1,
+  },
+  heroTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 2,
   },
   heroTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '800',
-    marginBottom: 4,
   },
-  heroSubtitle: {
-    fontSize: 12,
-    marginBottom: 12,
+  versionBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
   },
-  persistenceBadge: {
+  versionText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  heroSubtitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: 20,
+  },
+  heroSubtitle: {
+    fontSize: 12,
   },
   greenDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
   },
-  persistenceText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
   sectionContainer: {
-    marginBottom: 20,
+    marginBottom: 16,
   },
   sectionTitle: {
     fontSize: 11,
@@ -368,7 +475,7 @@ const styles = StyleSheet.create({
     marginLeft: 4,
   },
   sectionCard: {
-    padding: 16,
+    padding: 14,
   },
   themeRow: {
     flexDirection: 'row',
@@ -388,7 +495,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    marginVertical: 14,
+    marginVertical: 12,
   },
   toggleRow: {
     flexDirection: 'row',
@@ -409,34 +516,108 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 4,
+    paddingVertical: 2,
   },
   statusText: {
     fontSize: 13,
     flex: 1,
   },
-  storageSub: {
+  pinContainer: {
+    paddingVertical: 2,
+  },
+  pinLabelText: {
     fontSize: 12,
-    lineHeight: 18,
-    marginTop: 6,
-    marginBottom: 12,
+    fontWeight: '600',
+    marginBottom: 6,
   },
-  buttonStack: {
+  pinInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
-    marginTop: 4,
   },
-  actionButton: {
+  pinInputCompact: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontSize: 12,
+  },
+  pinSaveBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pinSaveBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+  compactAuditRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  compactTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  compactSub: {
+    fontSize: 11,
+    marginTop: 1,
+  },
+  compactAuditBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  compactAuditBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  compactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 2,
+  },
+  pillBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  pillBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  storageActionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 2,
+  },
+  storageActionBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 11,
-    borderRadius: 10,
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 8,
     borderWidth: 1,
   },
-  actionButtonText: {
+  storageActionBtnText: {
+    fontSize: 12,
     fontWeight: '600',
-    fontSize: 13,
   },
   rotating: {
     transform: [{ rotate: '45deg' }],
@@ -466,18 +647,22 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: 12,
   },
-  privacyBox: {
+  footerContainer: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
+    justifyContent: 'center',
+    marginTop: 24,
+    marginBottom: 8,
+    gap: 4,
   },
-  privacyTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  privacyDesc: {
+  footerText: {
     fontSize: 13,
-    lineHeight: 19,
-    textAlign: 'center',
+  },
+  heartIcon: {
+    marginHorizontal: 1,
+  },
+  footerAuthor: {
+    fontSize: 13,
+    fontWeight: '800',
   },
 });

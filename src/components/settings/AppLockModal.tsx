@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity } from 'react-native';
-import { ShieldCheck, Fingerprint, Delete } from 'lucide-react-native';
+import { Fingerprint, Delete } from 'lucide-react-native';
 import { useGlassTheme } from '../../context/ThemeContext';
 import { useSecurity } from '../../context/SecurityContext';
 import { GlassSurface } from '../common/GlassSurface';
+import { GlassBackground } from '../common/GlassBackground';
 import { AppLogo } from '../common/AppLogo';
 
 export const AppLockModal = () => {
   const { theme } = useGlassTheme();
-  const { isAppLocked, isUnlocked, unlockApp, isBiometricSupported } = useSecurity();
+  const { isAppLocked, isUnlocked, unlockApp, isBiometricSupported, appLockPin } = useSecurity();
   const [pin, setPin] = useState('');
   const [errorMsg, setErrorMsg] = useState(false);
 
@@ -16,10 +17,11 @@ export const AppLockModal = () => {
 
   const handleDigit = async (d: string) => {
     setErrorMsg(false);
-    if (pin.length < 4) {
+    const requiredLength = appLockPin?.length || 4;
+    if (pin.length < requiredLength) {
       const nextPin = pin + d;
       setPin(nextPin);
-      if (nextPin.length === 4) {
+      if (nextPin.length === requiredLength) {
         const success = await unlockApp(nextPin);
         if (!success) {
           setErrorMsg(true);
@@ -43,26 +45,27 @@ export const AppLockModal = () => {
 
   return (
     <Modal visible={!isUnlocked} transparent animationType="fade">
-      <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-        <GlassSurface
-          borderRadius={theme.radius.xl}
-          borderWidth={1}
-          style={styles.card}
-          intensity={65}
-          elevated
-        >
+      <GlassBackground>
+        <View style={styles.container}>
+          <GlassSurface
+            borderRadius={theme.radius.xl}
+            borderWidth={1}
+            style={styles.card}
+            intensity={65}
+            elevated
+          >
           <AppLogo size={56} style={{ marginBottom: 16 }} />
 
           <Text style={[styles.title, { color: theme.colors.textPrimary }]}>
             Document Reader Locked
           </Text>
           <Text style={[styles.desc, { color: theme.colors.textSecondary }]}>
-            Enter your 4-digit security PIN or use Biometrics to access your documents.
+            Enter your security PIN or use Biometrics to access your documents.
           </Text>
 
           {/* PIN Dots */}
           <View style={styles.dotsRow}>
-            {[0, 1, 2, 3].map((i) => (
+            {Array.from({ length: appLockPin?.length || 4 }, (_, i) => i).map((i) => (
               <View
                 key={i}
                 style={[
@@ -140,7 +143,8 @@ export const AppLockModal = () => {
           </View>
         </GlassSurface>
       </View>
-    </Modal>
+    </GlassBackground>
+  </Modal>
   );
 };
 

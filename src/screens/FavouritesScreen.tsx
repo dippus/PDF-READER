@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import { View, FlatList, StyleSheet } from 'react-native';
 import { Star } from 'lucide-react-native';
 import { DocumentRecord } from '../types/document';
-import { useGlassTheme } from '../context/ThemeContext';
 import { useDocuments } from '../context/DocumentContext';
 import { GlassHeader } from '../components/common/GlassHeader';
 import { DocumentListItem } from '../components/library/DocumentListItem';
@@ -12,7 +11,6 @@ import { ConfirmModal } from '../components/common/ConfirmModal';
 import { DetailsModal } from '../components/common/DetailsModal';
 
 export const FavouritesScreen = () => {
-  const { theme } = useGlassTheme();
   const {
     documents,
     openDocument,
@@ -40,7 +38,7 @@ export const FavouritesScreen = () => {
   }, [documents]);
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <View style={styles.container}>
       <GlassHeader
         title="Favourites"
         subtitle={`${favouriteDocuments.length} pinned files`}

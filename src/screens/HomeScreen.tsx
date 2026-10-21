@@ -1,6 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { View, FlatList, StyleSheet, Text, TouchableOpacity, RefreshControl } from 'react-native';
-import { FolderPlus, RefreshCw, SlidersHorizontal } from 'lucide-react-native';
+import { FolderPlus, RefreshCw, LayoutGrid, List } from 'lucide-react-native';
 import { DocumentRecord, DocumentType } from '../types/document';
 import { useGlassTheme } from '../context/ThemeContext';
 import { useDocuments } from '../context/DocumentContext';
@@ -10,6 +10,7 @@ import { GlassHeader } from '../components/common/GlassHeader';
 import { GlassSearchBar } from '../components/common/GlassSearchBar';
 import { FilterChip } from '../components/common/FilterChip';
 import { DocumentListItem } from '../components/library/DocumentListItem';
+import { DocumentGridItem } from '../components/library/DocumentGridItem';
 import { SelectionBar } from '../components/library/SelectionBar';
 import { EmptyState } from '../components/common/EmptyState';
 import { ActionMenuModal } from '../components/common/ActionMenuModal';
@@ -58,19 +59,44 @@ export const HomeScreen = () => {
     doc: null,
   });
   const [detailsModalDoc, setDetailsModalDoc] = useState<DocumentRecord | null>(null);
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+
+  // Helper: Strictly allow only eBook formats (EPUB) and PDFs with 'book' in their filename
+  const isEbookDocument = useCallback((doc: DocumentRecord): boolean => {
+    if (doc.type === 'epub') return true;
+    if (doc.type === 'pdf') {
+      const name = (doc.name || '').toLowerCase();
+      return name.includes('book') || name.includes('ebook');
+    }
+    return false;
+  }, []);
 
   // Filtered and sorted documents
   const filteredDocuments = useMemo(() => {
     return documents
       .filter((doc) => {
-        // Filter by format
-        if (activeFilter !== 'all' && doc.type !== activeFilter) {
-          return false;
+        // Filter by format or eBook category
+        if (activeFilter !== 'all') {
+          if (activeFilter === 'epub') {
+            if (!isEbookDocument(doc)) return false;
+          } else if (doc.type !== activeFilter) {
+            return false;
+          }
         }
-        // Filter by search query
+
+        // Safe Search Filter (searches filename, folder, extension without throwing URIError)
         if (searchQuery.trim().length > 0) {
-          const q = searchQuery.toLowerCase();
-          return doc.name.toLowerCase().includes(q);
+          const q = searchQuery.toLowerCase().trim();
+          let decodedUri = '';
+          try {
+            decodedUri = decodeURIComponent(doc.uri).toLowerCase();
+          } catch {
+            decodedUri = (doc.uri || '').toLowerCase();
+          }
+          const nameMatch = (doc.name || '').toLowerCase().includes(q);
+          const uriMatch = decodedUri.includes(q);
+          const typeMatch = (doc.type || '').toLowerCase().includes(q);
+          return nameMatch || uriMatch || typeMatch;
         }
         return true;
       })
@@ -85,17 +111,17 @@ export const HomeScreen = () => {
         }
         return sortOrder === 'asc' ? diff : -diff;
       });
-  }, [documents, activeFilter, searchQuery, sortBy, sortOrder]);
+  }, [documents, activeFilter, searchQuery, sortBy, sortOrder, isEbookDocument]);
 
-  const filterOptions: Array<{ type: 'all' | DocumentType; label: string }> = [
+  const filterOptions: { type: 'all' | DocumentType; label: string }[] = [
     { type: 'all', label: 'All' },
     { type: 'pdf', label: 'PDF' },
+    { type: 'epub', label: 'eBook' },
     { type: 'docx', label: 'Word' },
     { type: 'xlsx', label: 'Excel' },
     { type: 'pptx', label: 'PowerPoint' },
     { type: 'txt', label: 'Text' },
     { type: 'md', label: 'Markdown' },
-    { type: 'epub', label: 'eBook' },
   ];
 
   const handleSortToggle = () => {
@@ -112,95 +138,108 @@ export const HomeScreen = () => {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      {/* Screen Header with AppLogo */}
-      <GlassHeader
-        title="Offline Documents"
-        subtitle={`${documents.length} files available locally`}
-        leftElement={<AppLogo size={36} />}
-        rightActions={
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              onPress={rescanDocuments}
-              style={[styles.headerIconBtn, { backgroundColor: theme.colors.glassSurfaceHover }]}
-            >
-              <RefreshCw
-                size={18}
-                color={theme.colors.textPrimary}
-                style={isScanning ? styles.rotating : undefined}
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={importDocument}
-              style={[styles.headerIconBtn, { backgroundColor: theme.colors.accent }]}
-            >
-              <FolderPlus size={18} color="#FFFFFF" />
-            </TouchableOpacity>
-          </View>
-        }
-      />
-
-      {/* Multi-Select Action Bar (Active when selection mode is enabled) */}
-      {isSelectionMode && (
-        <SelectionBar
-          selectedCount={selectedIds.length}
-          totalCount={documents.length}
-          onSelectAll={selectAll}
-          onClear={clearSelection}
-          onDelete={bulkDelete}
-          onShare={bulkShare}
-        />
-      )}
-
-      {/* Glass Search Bar */}
-      <GlassSearchBar
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-        onFilterPress={handleSortToggle}
-      />
-
-      {/* Horizontal Format Filter Chips */}
-      <View style={styles.filtersContainer}>
-        <FlatList
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          data={filterOptions}
-          keyExtractor={(item) => item.type}
-          contentContainerStyle={styles.filterList}
-          renderItem={({ item }) => {
-            const count = item.type === 'all'
-              ? documents.length
-              : documents.filter((d) => d.type === item.type).length;
-            const badgeColor = item.type !== 'all' ? FORMAT_REGISTRY[item.type].color : undefined;
-            return (
-              <FilterChip
-                label={item.label}
-                isSelected={activeFilter === item.type}
-                onPress={() => setActiveFilter(item.type)}
-                count={count}
-                badgeColor={badgeColor}
-              />
-            );
-          }}
-        />
-      </View>
-
-      {/* Sort Info Bar */}
-      <View style={styles.sortBar}>
-        <Text style={[styles.sortText, { color: theme.colors.textSecondary }]}>
-          Sorted by: <Text style={{ color: theme.colors.accent, fontWeight: '700' }}>{sortBy.toUpperCase()} ({sortOrder})</Text>
-        </Text>
-        <Text style={[styles.sortText, { color: theme.colors.textMuted }]}>
-          Showing {filteredDocuments.length} files
-        </Text>
-      </View>
-
+    <View style={styles.container}>
       {/* Documents List */}
       <FlatList
+        key={viewMode}
         data={filteredDocuments}
+        numColumns={viewMode === 'grid' ? 2 : 1}
+        columnWrapperStyle={viewMode === 'grid' ? styles.gridColumnWrapper : undefined}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.docList}
+        ListHeaderComponent={
+          <>
+            <GlassHeader
+              title="Offline Documents"
+              subtitle={`${documents.length} files available locally`}
+              leftElement={<AppLogo size={32} />}
+              rightActions={
+                <View style={styles.headerActions}>
+                  <TouchableOpacity
+                    onPress={rescanDocuments}
+                    accessibilityLabel="Refresh document library"
+                    style={[styles.headerIconBtn, { backgroundColor: theme.colors.glassSurfaceHover }]}
+                  >
+                    <RefreshCw size={17} color={theme.colors.textPrimary} style={isScanning ? styles.rotating : undefined} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={importDocument}
+                    accessibilityLabel="Import a document"
+                    style={[styles.headerIconBtn, { backgroundColor: theme.colors.accent }]}
+                  >
+                    <FolderPlus size={17} color="#FFFFFF" />
+                  </TouchableOpacity>
+                </View>
+              }
+            />
+            {isSelectionMode && (
+              <SelectionBar
+                selectedCount={selectedIds.length}
+                totalCount={documents.length}
+                onSelectAll={selectAll}
+                onClear={clearSelection}
+                onDelete={bulkDelete}
+                onShare={bulkShare}
+              />
+            )}
+            <GlassSearchBar value={searchQuery} onChangeText={setSearchQuery} onFilterPress={handleSortToggle} />
+            <View style={styles.filtersContainer}>
+              <FlatList
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                data={filterOptions}
+                keyExtractor={(item) => item.type}
+                contentContainerStyle={styles.filterList}
+                renderItem={({ item }) => {
+                  const count =
+                    item.type === 'all'
+                      ? documents.length
+                      : item.type === 'epub'
+                      ? documents.filter(isEbookDocument).length
+                      : documents.filter((d) => d.type === item.type).length;
+                  const badgeColor = item.type !== 'all' ? FORMAT_REGISTRY[item.type].color : undefined;
+                  return <FilterChip label={item.label} isSelected={activeFilter === item.type} onPress={() => setActiveFilter(item.type)} count={count} badgeColor={badgeColor} />;
+                }}
+              />
+            </View>
+            <View style={styles.sortBar}>
+              <TouchableOpacity onPress={handleSortToggle} style={styles.sortToggleBtn}>
+                <Text style={[styles.sortText, { color: theme.colors.textSecondary }]}>
+                  Sort: <Text style={{ color: theme.colors.accent, fontWeight: '700' }}>{sortBy.toUpperCase()} · {sortOrder === 'asc' ? '↑' : '↓'}</Text>
+                </Text>
+              </TouchableOpacity>
+
+              <View style={styles.viewModeRow}>
+                <Text style={[styles.sortText, { color: theme.colors.textMuted, marginRight: 8 }]}>
+                  {filteredDocuments.length} files
+                </Text>
+
+                <View style={[styles.toggleGroup, { backgroundColor: theme.colors.glassSurface }]}>
+                  <TouchableOpacity
+                    onPress={() => setViewMode('list')}
+                    style={[
+                      styles.viewToggleBtn,
+                      viewMode === 'list' && { backgroundColor: theme.colors.accent },
+                    ]}
+                    accessibilityLabel="List view"
+                  >
+                    <List size={13} color={viewMode === 'list' ? '#FFFFFF' : theme.colors.textSecondary} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setViewMode('grid')}
+                    style={[
+                      styles.viewToggleBtn,
+                      viewMode === 'grid' && { backgroundColor: theme.colors.accent },
+                    ]}
+                    accessibilityLabel="Grid bookshelf view"
+                  >
+                    <LayoutGrid size={13} color={viewMode === 'grid' ? '#FFFFFF' : theme.colors.textSecondary} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          </>
+        }
         refreshControl={
           <RefreshControl
             refreshing={isScanning}
@@ -208,31 +247,49 @@ export const HomeScreen = () => {
             tintColor={theme.colors.accent}
           />
         }
-        renderItem={({ item }) => (
-          <DocumentListItem
-            document={item}
-            onPress={() => openDocument(item)}
-            onLongPress={() => toggleSelection(item.id)}
-            onMenuPress={() => {
-              setSelectedDocForMenu(item);
-              setShowActionMenu(true);
-            }}
-            onToggleFavourite={() => toggleFavourite(item.id)}
-            isSelectionMode={isSelectionMode}
-            isSelected={selectedIds.includes(item.id)}
-            onToggleSelect={() => toggleSelection(item.id)}
-          />
-        )}
+        renderItem={({ item }) =>
+          viewMode === 'grid' ? (
+            <DocumentGridItem
+              document={item}
+              onPress={() => openDocument(item)}
+              onLongPress={() => toggleSelection(item.id)}
+              onMenuPress={() => {
+                setSelectedDocForMenu(item);
+                setShowActionMenu(true);
+              }}
+              onToggleFavourite={() => toggleFavourite(item.id)}
+              isSelectionMode={isSelectionMode}
+              isSelected={selectedIds.includes(item.id)}
+              onToggleSelect={() => toggleSelection(item.id)}
+            />
+          ) : (
+            <DocumentListItem
+              document={item}
+              onPress={() => openDocument(item)}
+              onLongPress={() => toggleSelection(item.id)}
+              onMenuPress={() => {
+                setSelectedDocForMenu(item);
+                setShowActionMenu(true);
+              }}
+              onToggleFavourite={() => toggleFavourite(item.id)}
+              isSelectionMode={isSelectionMode}
+              isSelected={selectedIds.includes(item.id)}
+              onToggleSelect={() => toggleSelection(item.id)}
+            />
+          )
+        }
         ListEmptyComponent={
           <EmptyState
             title={searchQuery ? 'No Matching Files' : 'No Documents Found'}
             description={
               searchQuery
                 ? `No documents found matching "${searchQuery}". Check spelling or try a different filter.`
-                : 'Your authorized document library is empty. Open a document from your device to begin reading.'
+                : 'Your document library is currently empty. Scan your device storage folders (Downloads/Documents) or select files directly.'
             }
-            actionLabel="Open File from Device"
-            onAction={importDocument}
+            actionLabel={searchQuery ? 'Clear Search' : '1-Click Scan All Phone Storage'}
+            onAction={searchQuery ? () => setSearchQuery('') : rescanDocuments}
+            secondaryActionLabel={searchQuery ? undefined : 'Pick Files Directly'}
+            onSecondaryAction={searchQuery ? undefined : importDocument}
           />
         }
       />
@@ -333,11 +390,35 @@ const styles = StyleSheet.create({
   sortBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: 20,
     marginBottom: 8,
   },
+  sortToggleBtn: {
+    paddingVertical: 4,
+  },
   sortText: {
     fontSize: 12,
+  },
+  viewModeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  toggleGroup: {
+    flexDirection: 'row',
+    borderRadius: 8,
+    padding: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  viewToggleBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  gridColumnWrapper: {
+    paddingHorizontal: 12,
+    justifyContent: 'space-between',
   },
   docList: {
     paddingBottom: 110,

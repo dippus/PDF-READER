@@ -4,7 +4,6 @@ import { Clock, Trash2, ArrowRight, BookOpen } from 'lucide-react-native';
 import { DocumentRecord } from '../types/document';
 import { useGlassTheme } from '../context/ThemeContext';
 import { useDocuments } from '../context/DocumentContext';
-import { FORMAT_REGISTRY } from '../constants/formats';
 import { GlassHeader } from '../components/common/GlassHeader';
 import { GlassSurface } from '../components/common/GlassSurface';
 import { DocumentListItem } from '../components/library/DocumentListItem';
@@ -48,7 +47,7 @@ export const RecentsScreen = () => {
   const mostRecentDoc = recentDocuments.length > 0 ? recentDocuments[0] : null;
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <View style={styles.container}>
       {/* Header */}
       <GlassHeader
         title="Recent Documents"

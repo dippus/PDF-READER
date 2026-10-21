@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Modal, TouchableOpacity } from 'react-native';
 import { AlertTriangle, Trash2, Clock, X } from 'lucide-react-native';
 import { useGlassTheme } from '../../context/ThemeContext';
 import { GlassSurface } from './GlassSurface';
+import { BlurView } from 'expo-blur';
 
 interface ConfirmModalProps {
   visible: boolean;
@@ -24,13 +25,13 @@ export const ConfirmModal = ({
   const isDeviceDelete = actionType === 'deleteFromDevice';
 
   const title = isDeviceDelete
-    ? 'Delete from device?'
+    ? 'Remove from library?'
     : actionType === 'clearRecents'
     ? 'Clear recent history?'
     : 'Remove from Recents?';
 
   const message = isDeviceDelete
-    ? `This will permanently delete "${filename || 'this file'}" from its current storage location on your device. This operation cannot be undone.`
+    ? `This removes "${filename || 'this file'}" from the app library. The original file stays in its current device location.`
     : actionType === 'clearRecents'
     ? 'This will clear all documents from your recent history. The original files will remain completely safe on your device.'
     : `This removes "${filename || 'this file'}" from your recent list. The original file will remain untouched on your device.`;
@@ -43,6 +44,7 @@ export const ConfirmModal = ({
       onRequestClose={onCancel}
     >
       <View style={styles.backdrop}>
+        <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
         <GlassSurface
           borderRadius={theme.radius.xl}
           borderWidth={1}
@@ -132,7 +134,7 @@ export const ConfirmModal = ({
               ]}
             >
               <Text style={styles.confirmText}>
-                {isDeviceDelete ? 'Delete File' : 'Remove'}
+                {isDeviceDelete ? 'Remove from Library' : 'Remove'}
               </Text>
             </TouchableOpacity>
           </View>

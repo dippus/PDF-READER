@@ -22,7 +22,6 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
   const [themeMode, setThemeModeState] = useState<ThemeMode>('dark');
   const [lowPerformanceFallback, setLowPerformanceFallbackState] = useState<boolean>(false);
   const [reduceMotion, setReduceMotionState] = useState<boolean>(false);
-  const [isLoaded, setIsLoaded] = useState<boolean>(false);
 
   // Load preferences from persistent storage on mount
   useEffect(() => {
@@ -33,7 +32,6 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
         if (prefs.lowPerformanceFallback !== undefined) setLowPerformanceFallbackState(prefs.lowPerformanceFallback);
         if (prefs.reduceMotion !== undefined) setReduceMotionState(prefs.reduceMotion);
       }
-      setIsLoaded(true);
     })();
   }, []);
 

@@ -16,9 +16,9 @@ export interface Annotation {
   color: string;
   createdAt: number;
   // For freehand drawing
-  paths?: Array<{ x: number; y: number }>;
+  paths?: { x: number; y: number }[];
   // For text highlight/underline
-  rects?: Array<{ x: number; y: number; width: number; height: number }>;
+  rects?: { x: number; y: number; width: number; height: number }[];
   text?: string;
   noteText?: string;
 }

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
-import { ChevronLeft, Share2, Printer, Copy, Check, FileText } from 'lucide-react-native';
+import { ChevronLeft, Share2, Printer, Copy, Check, SkipBack, SkipForward, ZoomIn, ZoomOut } from 'lucide-react-native';
 import { DocumentRecord } from '../../../types/document';
 import { useGlassTheme } from '../../../context/ThemeContext';
-import { shareFileNative, printDocumentNative, readDocumentTextContent } from '../../../services/fileService';
+import { useDocuments } from '../../../context/DocumentContext';
+import { openDocumentInExternalApp, printDocumentNative, readDocumentTextContent } from '../../../services/fileService';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassSurface } from '../../common/GlassSurface';
 
 interface TextViewerProps {
@@ -13,9 +15,19 @@ interface TextViewerProps {
 
 export const TextViewer = ({ document, onBack }: TextViewerProps) => {
   const { theme } = useGlassTheme();
+  const insets = useSafeAreaInsets();
+  const {
+    openNextDocument,
+    openPrevDocument,
+    hasNextDocument,
+    hasPrevDocument,
+    currentDocumentIndex,
+    totalDocumentsCount,
+  } = useDocuments();
   const [copied, setCopied] = useState(false);
   const [fileContent, setFileContent] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [fontSize, setFontSize] = useState<number>(14);
 
   const isMarkdown = document.type === 'md';
 
@@ -49,8 +61,6 @@ SECURITY: In-memory authentication verified.
       if (isMounted) {
         if (dynamicContent && dynamicContent.trim().length > 0) {
           setFileContent(dynamicContent);
-        } else {
-          setFileContent(defaultSample);
         }
         setIsLoading(false);
       }
@@ -72,9 +82,9 @@ SECURITY: In-memory authentication verified.
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       {/* Top Bar */}
-      <GlassSurface borderRadius={0} style={styles.topBar}>
+      <GlassSurface borderRadius={0} style={[styles.topBar, { paddingTop: Math.max(12, insets.top) }]}>
         <View style={styles.topBarLeft}>
-          <TouchableOpacity onPress={onBack} style={styles.backBtn}>
+          <TouchableOpacity onPress={onBack} style={styles.backBtn} accessibilityLabel="Back">
             <ChevronLeft size={22} color={theme.colors.textPrimary} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
@@ -82,32 +92,72 @@ SECURITY: In-memory authentication verified.
               {document.name}
             </Text>
             <Text style={[styles.subTitle, { color: theme.colors.textSecondary }]}>
-              {lineCount} lines • {wordCount} words • {isMarkdown ? 'Markdown' : 'Text'}
+              Doc {currentDocumentIndex} of {totalDocumentsCount} • {lineCount} lines • {wordCount} words
             </Text>
           </View>
         </View>
 
         <View style={styles.topBarRight}>
-          <TouchableOpacity onPress={handleCopy} style={styles.iconBtn}>
+          {/* Prev Document */}
+          <TouchableOpacity
+            onPress={openPrevDocument}
+            disabled={!hasPrevDocument}
+            style={[styles.iconBtn, !hasPrevDocument && { opacity: 0.3 }]}
+            accessibilityLabel="Previous Document"
+          >
+            <SkipBack size={17} color={theme.colors.textPrimary} />
+          </TouchableOpacity>
+
+          {/* Next Document */}
+          <TouchableOpacity
+            onPress={openNextDocument}
+            disabled={!hasNextDocument}
+            style={[styles.iconBtn, !hasNextDocument && { opacity: 0.3 }]}
+            accessibilityLabel="Next Document"
+          >
+            <SkipForward size={17} color={theme.colors.textPrimary} />
+          </TouchableOpacity>
+
+          {/* Zoom Out Font */}
+          <TouchableOpacity
+            onPress={() => setFontSize((s) => Math.max(11, s - 1))}
+            style={styles.iconBtn}
+            accessibilityLabel="Decrease font"
+          >
+            <ZoomOut size={17} color={theme.colors.textSecondary} />
+          </TouchableOpacity>
+
+          {/* Zoom In Font */}
+          <TouchableOpacity
+            onPress={() => setFontSize((s) => Math.min(26, s + 1))}
+            style={styles.iconBtn}
+            accessibilityLabel="Increase font"
+          >
+            <ZoomIn size={17} color={theme.colors.textSecondary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={handleCopy} style={styles.iconBtn} accessibilityLabel="Copy content">
             {copied ? (
-              <Check size={18} color={theme.colors.success} />
+              <Check size={17} color={theme.colors.success} />
             ) : (
-              <Copy size={18} color={theme.colors.textSecondary} />
+              <Copy size={17} color={theme.colors.textSecondary} />
             )}
           </TouchableOpacity>
 
           <TouchableOpacity
             onPress={() => printDocumentNative(document.uri, document.name)}
             style={styles.iconBtn}
+            accessibilityLabel="Print"
           >
-            <Printer size={18} color={theme.colors.textSecondary} />
+            <Printer size={17} color={theme.colors.textSecondary} />
           </TouchableOpacity>
 
           <TouchableOpacity
-            onPress={() => shareFileNative(document.uri, document.name)}
+            onPress={() => openDocumentInExternalApp(document.uri, document.name)}
             style={styles.iconBtn}
+            accessibilityLabel="Open / Share"
           >
-            <Share2 size={18} color={theme.colors.textSecondary} />
+            <Share2 size={17} color={theme.colors.accent} />
           </TouchableOpacity>
         </View>
       </GlassSurface>
@@ -126,6 +176,7 @@ SECURITY: In-memory authentication verified.
             <Text
               style={[
                 styles.contentFont,
+                { fontSize, lineHeight: Math.round(fontSize * 1.6) },
                 isMarkdown ? styles.markdownFont : styles.monospaceFont,
               ]}
               selectable

@@ -26,7 +26,7 @@ export const GlassSearchBar = ({
       <GlassSurface
         borderRadius={theme.radius.xl}
         style={styles.searchSurface}
-        intensity={25}
+        intensity={40}
       >
         <Search size={18} color={theme.colors.textSecondary} style={styles.icon} />
         <TextInput
@@ -60,7 +60,7 @@ export const GlassSearchBar = ({
           <GlassSurface
             borderRadius={theme.radius.xl}
             style={styles.filterBtn}
-            intensity={25}
+            intensity={40}
           >
             <SlidersHorizontal size={18} color={theme.colors.accent} />
           </GlassSurface>
@@ -76,7 +76,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     marginHorizontal: 16,
-    marginVertical: 10,
+    marginTop: 6,
+    marginBottom: 8,
   },
   searchSurface: {
     flex: 1,

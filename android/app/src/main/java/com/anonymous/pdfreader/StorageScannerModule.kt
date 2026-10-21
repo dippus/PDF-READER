@@ -1,0 +1,316 @@
+package com.anonymous.pdfreader
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.Settings
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReactContextBaseJavaModule
+import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.WritableArray
+import java.io.File
+import java.util.HashSet
+
+class StorageScannerModule(private val reactContext: ReactApplicationContext) :
+    ReactContextBaseJavaModule(reactContext) {
+
+    override fun getName() = "StorageScanner"
+
+    private val supportedExtensions = arrayOf(
+        // Documents & Text
+        ".pdf", ".doc", ".docx", ".txt", ".rtf", ".odt", ".md", ".epub", ".html", ".htm", ".xml", ".json", ".csv",
+        // Spreadsheets
+        ".xlsx", ".xlsm", ".xls", ".ods", ".tsv",
+        // Presentations
+        ".pptx", ".ppt", ".ppsx", ".odp", ".key",
+        // Business, Government, Communication & Data
+        ".p7s", ".sig", ".eml", ".msg", ".pst", ".mbox", ".ics", ".vcf", ".cer", ".crt", ".p12", ".pfx",
+        // CAD, Mapping & 3D
+        ".shp", ".geojson", ".kml", ".dwg", ".dxf", ".step", ".obj", ".stl", ".fbx", ".gltf",
+        // Ebooks
+        ".mobi", ".azw",
+        // Scientific, Medical & Statistical
+        ".h5", ".hdf5", ".fits", ".dcm", ".sav", ".dta", ".rds",
+        // Machine Learning & AI
+        ".onnx", ".pt", ".pth", ".safetensors",
+        // Fonts, System, Disk & Logs
+        ".ttf", ".otf", ".woff", ".woff2", ".sys", ".dll", ".dat", ".tmp", ".temp", ".log", ".bak", ".old",
+        ".iso", ".img", ".vdi", ".vmdk", ".vhdx", ".ini", ".conf", ".yaml", ".yml"
+    )
+
+    @ReactMethod
+    fun isStoragePermissionGranted(promise: Promise) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                promise.resolve(Environment.isExternalStorageManager())
+            } else {
+                promise.resolve(true)
+            }
+        } catch (e: Exception) {
+            promise.resolve(false)
+        }
+    }
+
+    @ReactMethod
+    fun requestStoragePermission(promise: Promise) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                if (!Environment.isExternalStorageManager()) {
+                    try {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                            Uri.parse("package:" + reactContext.packageName)
+                        ).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        reactContext.startActivity(intent)
+                        promise.resolve(false)
+                        return
+                    } catch (e: Exception) {
+                        val intent = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        reactContext.startActivity(intent)
+                        promise.resolve(false)
+                        return
+                    }
+                }
+            }
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("PERM_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun readFileBase64(uriString: String, promise: Promise) {
+        Thread {
+            try {
+                val cleanPath = if (uriString.startsWith("file://")) uriString.substring(7) else uriString
+                val bytes: ByteArray = if (cleanPath.startsWith("/") && File(cleanPath).exists()) {
+                    File(cleanPath).readBytes()
+                } else {
+                    val uri = Uri.parse(uriString)
+                    reactContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw Exception("Could not open input stream for $uriString")
+                }
+                val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                promise.resolve(base64)
+            } catch (e: Exception) {
+                promise.reject("READ_ERROR", e.message, e)
+            }
+        }.start()
+    }
+
+    @ReactMethod
+    fun readFileText(uriString: String, promise: Promise) {
+        Thread {
+            try {
+                val cleanPath = if (uriString.startsWith("file://")) uriString.substring(7) else uriString
+                val text: String = if (cleanPath.startsWith("/") && File(cleanPath).exists()) {
+                    File(cleanPath).readText(Charsets.UTF_8)
+                } else {
+                    val uri = Uri.parse(uriString)
+                    reactContext.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: throw Exception("Could not open input stream for $uriString")
+                }
+                promise.resolve(text)
+            } catch (e: Exception) {
+                promise.reject("READ_ERROR", e.message, e)
+            }
+        }.start()
+    }
+
+    @ReactMethod
+    fun openWithDefaultApp(uriString: String, mimeType: String, promise: Promise) {
+        try {
+            val cleanPath = if (uriString.startsWith("file://")) uriString.substring(7) else uriString
+            val targetUri: Uri = if (cleanPath.startsWith("/") && File(cleanPath).exists()) {
+                val file = File(cleanPath)
+                try {
+                    androidx.core.content.FileProvider.getUriForFile(
+                        reactContext,
+                        reactContext.packageName + ".fileprovider",
+                        file
+                    )
+                } catch (e: Exception) {
+                    Uri.fromFile(file)
+                }
+            } else {
+                Uri.parse(uriString)
+            }
+
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(targetUri, if (mimeType.isNotEmpty()) mimeType else "*/*")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val chooser = Intent.createChooser(intent, "Open with").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            reactContext.startActivity(chooser)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("OPEN_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun scanAllDocuments(promise: Promise) {
+        Thread {
+            try {
+                val results: WritableArray = Arguments.createArray()
+                val seenPaths = HashSet<String>()
+
+                // 1. Query Android MediaStore database (indexes all device files globally)
+                try {
+                    val collectionUri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+                    } else {
+                        MediaStore.Files.getContentUri("external")
+                    }
+
+                    val projection = arrayOf(
+                        MediaStore.Files.FileColumns._ID,
+                        MediaStore.Files.FileColumns.DISPLAY_NAME,
+                        MediaStore.Files.FileColumns.DATA,
+                        MediaStore.Files.FileColumns.SIZE,
+                        MediaStore.Files.FileColumns.DATE_MODIFIED
+                    )
+
+                    val cursor = reactContext.contentResolver.query(
+                        collectionUri,
+                        projection,
+                        null,
+                        null,
+                        "${MediaStore.Files.FileColumns.DATE_MODIFIED} DESC"
+                    )
+
+                    cursor?.use {
+                        val idCol = it.getColumnIndex(MediaStore.Files.FileColumns._ID)
+                        val nameCol = it.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                        val dataCol = it.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+                        val sizeCol = it.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
+                        val modCol = it.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
+
+                        while (it.moveToNext()) {
+                            val path = if (dataCol >= 0) it.getString(dataCol) else null
+                            val name = (if (nameCol >= 0) it.getString(nameCol) else null)
+                                ?: path?.substringAfterLast('/')
+                                ?: continue
+
+                            val lowerName = name.lowercase()
+                            if (supportedExtensions.any { ext -> lowerName.endsWith(ext) }) {
+                                val effectivePath = if (path != null && path.isNotEmpty()) {
+                                    "file://$path"
+                                } else if (idCol >= 0) {
+                                    val id = it.getLong(idCol)
+                                    android.content.ContentUris.withAppendedId(collectionUri, id).toString()
+                                } else {
+                                    continue
+                                }
+
+                                if (seenPaths.add(effectivePath)) {
+                                    val parentFolder = path?.substringBeforeLast('/')?.substringAfterLast('/') ?: ""
+                                    val map = Arguments.createMap()
+                                    map.putString("name", name)
+                                    map.putString("path", effectivePath)
+                                    map.putString("folder", parentFolder)
+                                    map.putDouble("size", if (sizeCol >= 0) it.getLong(sizeCol).toDouble() else 1024.0)
+                                    map.putDouble("modifiedAt", if (modCol >= 0) it.getLong(modCol) * 1000.0 else System.currentTimeMillis().toDouble())
+                                    results.pushMap(map)
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                // 2. Direct deep scan of all external storage folders and subfolders
+                val extStorage = Environment.getExternalStorageDirectory()
+                if (extStorage != null && extStorage.exists()) {
+                    val children = extStorage.listFiles()
+                    if (children != null) {
+                        for (child in children) {
+                            if (child.isDirectory) {
+                                val name = child.name
+                                if (name.startsWith(".")) continue
+                                if (name.equals("Android", ignoreCase = true)) {
+                                    val mediaDir = File(child, "media")
+                                    if (mediaDir.exists() && mediaDir.isDirectory) {
+                                        scanDirectoryDeep(mediaDir, seenPaths, results)
+                                    }
+                                    continue
+                                }
+                                scanDirectoryDeep(child, seenPaths, results)
+                            } else if (child.isFile) {
+                                addFileIfSupported(child, seenPaths, results)
+                            }
+                        }
+                    }
+                }
+
+                promise.resolve(results)
+            } catch (e: Exception) {
+                promise.reject("SCAN_ERROR", e.message, e)
+            }
+        }.start()
+    }
+
+    private fun addFileIfSupported(f: File, seenPaths: HashSet<String>, results: WritableArray) {
+        val lower = f.name.lowercase()
+        if (supportedExtensions.any { ext -> lower.endsWith(ext) }) {
+            val uriPath = "file://${f.absolutePath}"
+            if (seenPaths.add(uriPath)) {
+                val map = Arguments.createMap()
+                map.putString("name", f.name)
+                map.putString("path", uriPath)
+                map.putString("folder", f.parentFile?.name ?: "")
+                map.putDouble("size", f.length().toDouble())
+                map.putDouble("modifiedAt", f.lastModified().toDouble())
+                results.pushMap(map)
+            }
+        }
+    }
+
+    private fun scanDirectoryDeep(
+        rootDir: File,
+        seenPaths: HashSet<String>,
+        results: WritableArray
+    ) {
+        if (!rootDir.exists() || !rootDir.isDirectory) return
+        val queue = java.util.ArrayDeque<File>()
+        queue.add(rootDir)
+        var scannedDirs = 0
+        val maxDirs = 12000
+
+        while (!queue.isEmpty() && scannedDirs < maxDirs) {
+            val currentDir = queue.poll() ?: continue
+            scannedDirs++
+
+            val files = currentDir.listFiles() ?: continue
+            for (f in files) {
+                if (f.isDirectory) {
+                    val name = f.name
+                    // Skip hidden directories (.thumbnails, .cache, etc.)
+                    if (name.startsWith(".")) continue
+
+                    // In Android directory, skip restricted data/obb while scanning media
+                    val parentName = currentDir.name
+                    if (parentName.equals("Android", ignoreCase = true) && !name.equals("media", ignoreCase = true)) {
+                        continue
+                    }
+
+                    queue.add(f)
+                } else if (f.isFile) {
+                    addFileIfSupported(f, seenPaths, results)
+                }
+            }
+        }
+    }
+}

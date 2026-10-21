@@ -17,6 +17,8 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+*.apk
+*.aab
 
 # Metro
 .metro-health-check*
@@ -38,4 +40,20 @@ yarn-error.*
 
 # generated native folders
 /ios
-/android
+build-apk/
+*.apk
+*.aab
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.cxx/
+android/*.iml
+android/app/*.iml
+
+# IDE & Editor settings
+.idea/
+.agents/rules/
+
+# Backup & temporary files
+*.bak

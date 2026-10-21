@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "pdf-reader",
+    "name": "PDF Reader",
     "slug": "pdf-reader",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -16,13 +16,17 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.anonymous.pdfreader"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-sharing"
+      "expo-sharing",
+      "expo-secure-store",
+      "react-native-blob-util",
+      "@config-plugins/react-native-pdf"
     ]
   }
 }

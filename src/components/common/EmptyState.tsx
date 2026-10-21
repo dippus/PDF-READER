@@ -10,6 +10,8 @@ interface EmptyStateProps {
   description: string;
   actionLabel?: string;
   onAction?: () => void;
+  secondaryActionLabel?: string;
+  onSecondaryAction?: () => void;
 }
 
 export const EmptyState = ({
@@ -18,6 +20,8 @@ export const EmptyState = ({
   description,
   actionLabel,
   onAction,
+  secondaryActionLabel,
+  onSecondaryAction,
 }: EmptyStateProps) => {
   const { theme } = useGlassTheme();
 
@@ -47,22 +51,43 @@ export const EmptyState = ({
           {description}
         </Text>
 
-        {actionLabel && onAction && (
-          <TouchableOpacity
-            onPress={onAction}
-            activeOpacity={0.8}
-            style={[
-              styles.actionBtn,
-              {
-                backgroundColor: theme.colors.accent,
-                borderRadius: theme.radius.md,
-              },
-            ]}
-          >
-            <FolderOpen size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-            <Text style={styles.actionText}>{actionLabel}</Text>
-          </TouchableOpacity>
-        )}
+        <View style={styles.actionRow}>
+          {actionLabel && onAction && (
+            <TouchableOpacity
+              onPress={onAction}
+              activeOpacity={0.8}
+              style={[
+                styles.actionBtn,
+                {
+                  backgroundColor: theme.colors.accent,
+                  borderRadius: theme.radius.md,
+                },
+              ]}
+            >
+              <FolderOpen size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+              <Text style={styles.actionText}>{actionLabel}</Text>
+            </TouchableOpacity>
+          )}
+
+          {secondaryActionLabel && onSecondaryAction && (
+            <TouchableOpacity
+              onPress={onSecondaryAction}
+              activeOpacity={0.8}
+              style={[
+                styles.secondaryBtn,
+                {
+                  borderColor: theme.colors.glassBorder,
+                  backgroundColor: theme.colors.glassSurfaceHover,
+                  borderRadius: theme.radius.md,
+                },
+              ]}
+            >
+              <Text style={[styles.secondaryText, { color: theme.colors.textPrimary }]}>
+                {secondaryActionLabel}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </GlassSurface>
     </View>
   );
@@ -102,14 +127,32 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginBottom: 20,
   },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+  },
   actionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 10,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
   },
   actionText: {
     color: '#FFFFFF',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  secondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+  },
+  secondaryText: {
     fontWeight: '600',
     fontSize: 14,
   },

@@ -25,7 +25,7 @@ export const FORMAT_REGISTRY: Record<DocumentType, FormatMeta> = {
   docx: {
     type: 'docx',
     label: 'Word',
-    extensions: ['.docx', '.doc'],
+    extensions: ['.docx', '.doc', '.odt', '.rtf'],
     color: '#3B82F6',
     lightColor: '#1D4ED8',
     category: 'office',
@@ -35,7 +35,7 @@ export const FORMAT_REGISTRY: Record<DocumentType, FormatMeta> = {
   xlsx: {
     type: 'xlsx',
     label: 'Excel',
-    extensions: ['.xlsx', '.xls'],
+    extensions: ['.xlsx', '.xlsm', '.xls', '.ods'],
     color: '#10B981',
     lightColor: '#059669',
     category: 'office',
@@ -45,7 +45,7 @@ export const FORMAT_REGISTRY: Record<DocumentType, FormatMeta> = {
   pptx: {
     type: 'pptx',
     label: 'PowerPoint',
-    extensions: ['.pptx', '.ppt'],
+    extensions: ['.pptx', '.ppt', '.ppsx', '.odp', '.key'],
     color: '#F97316',
     lightColor: '#EA580C',
     category: 'office',
@@ -55,7 +55,11 @@ export const FORMAT_REGISTRY: Record<DocumentType, FormatMeta> = {
   txt: {
     type: 'txt',
     label: 'Text',
-    extensions: ['.txt', '.log'],
+    extensions: [
+      '.txt', '.log', '.json', '.xml', '.html', '.htm',
+      '.ini', '.conf', '.yaml', '.yml', '.ics', '.vcf',
+      '.eml', '.geojson', '.kml'
+    ],
     color: '#8B5CF6',
     lightColor: '#6D28D9',
     category: 'text',
@@ -85,7 +89,7 @@ export const FORMAT_REGISTRY: Record<DocumentType, FormatMeta> = {
   epub: {
     type: 'epub',
     label: 'eBook',
-    extensions: ['.epub'],
+    extensions: ['.epub', '.mobi', '.azw'],
     color: '#EC4899',
     lightColor: '#DB2777',
     category: 'ebook',
@@ -99,7 +103,7 @@ export const FORMAT_REGISTRY: Record<DocumentType, FormatMeta> = {
     color: '#6B7280',
     lightColor: '#4B5563',
     category: 'primary',
-    isRenderSupportedOffline: false,
+    isRenderSupportedOffline: true,
     canAnnotate: false,
   },
 };

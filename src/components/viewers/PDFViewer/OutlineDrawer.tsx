@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView } from 'react-native';
 import { BookOpen, Bookmark, X, ChevronRight, Trash2 } from 'lucide-react-native';
 import { DocumentBookmark } from '../../../types/document';
@@ -33,7 +33,7 @@ export const OutlineDrawer = ({
   const dynamicOutline = useMemo(() => {
     const pages = Math.max(1, totalPages);
     const step = Math.max(1, Math.floor(pages / 5));
-    const list: Array<{ title: string; page: number }> = [];
+    const list: { title: string; page: number }[] = [];
     const baseName = (documentTitle || 'Document').replace(/\.[^/.]+$/, '').replace(/_/g, ' ');
 
     list.push({ title: `1. Introduction: ${baseName}`, page: 1 });
@@ -162,7 +162,7 @@ export const OutlineDrawer = ({
                 ))
               )
             ) : (
-              dynamicOutline.map((item, idx) => (
+              dynamicOutline.map((item: { title: string; page: number }, idx: number) => (
                 <TouchableOpacity
                   key={idx}
                   onPress={() => {

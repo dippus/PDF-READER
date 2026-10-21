@@ -25,6 +25,7 @@ export const GlassHeader = ({
     <GlassSurface
       borderRadius={0}
       borderWidth={0}
+      intensity={45}
       style={[
         styles.container,
         {
@@ -77,8 +78,8 @@ export const GlassHeader = ({
 
 const styles = StyleSheet.create({
   container: {
-    paddingTop: 12,
-    paddingBottom: 14,
+    paddingTop: 7,
+    paddingBottom: 8,
     paddingHorizontal: 16,
     zIndex: 10,
   },
@@ -108,13 +109,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '700',
     letterSpacing: -0.3,
   },
   subtitle: {
-    fontSize: 12,
-    marginTop: 2,
+    fontSize: 11,
+    marginTop: 1,
   },
   right: {
     flexDirection: 'row',

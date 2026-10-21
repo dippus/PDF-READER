@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { ChevronLeft, ChevronRight, Share2, BookOpen, Minus, Plus } from 'lucide-react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import { ChevronLeft, ChevronRight, Share2, BookOpen, Minus, Plus, SkipBack, SkipForward } from 'lucide-react-native';
 import { DocumentRecord } from '../../../types/document';
 import { useGlassTheme } from '../../../context/ThemeContext';
+import { useDocuments } from '../../../context/DocumentContext';
 import { shareFileNative } from '../../../services/fileService';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassSurface } from '../../common/GlassSurface';
+import { parseEpubChapters } from '../../../services/documentParser';
 
 interface EpubReaderProps {
   document: DocumentRecord;
@@ -13,16 +16,48 @@ interface EpubReaderProps {
 
 export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
   const { theme } = useGlassTheme();
+  const insets = useSafeAreaInsets();
+  const {
+    openNextDocument,
+    openPrevDocument,
+    hasNextDocument,
+    hasPrevDocument,
+    currentDocumentIndex,
+    totalDocumentsCount,
+  } = useDocuments();
   const [chapter, setChapter] = useState(1);
   const [fontSize, setFontSize] = useState(16);
-  const totalChapters = 6;
+  const [chapters, setChapters] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const totalChapters = chapters.length;
+
+  useEffect(() => {
+    let mounted = true;
+    parseEpubChapters(document.uri)
+      .then((result) => {
+        if (mounted) {
+          setChapters(result);
+          setChapter(1);
+        }
+      })
+      .catch((cause) => {
+        if (mounted) setError(cause instanceof Error ? cause.message : 'Could not read this eBook.');
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [document.uri]);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       {/* Top Bar */}
-      <GlassSurface borderRadius={0} style={styles.topBar}>
+      <GlassSurface borderRadius={0} style={[styles.topBar, { paddingTop: Math.max(12, insets.top) }]}>
         <View style={styles.topBarLeft}>
-          <TouchableOpacity onPress={onBack} style={styles.backBtn}>
+          <TouchableOpacity onPress={onBack} style={styles.backBtn} accessibilityLabel="Back">
             <ChevronLeft size={22} color={theme.colors.textPrimary} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
@@ -30,16 +65,37 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
               {document.name}
             </Text>
             <Text style={[styles.subTitle, { color: theme.colors.textSecondary }]}>
-              Chapter {chapter} of {totalChapters} • e-Book
+              Doc {currentDocumentIndex} of {totalDocumentsCount} • Ch. {chapter}/{totalChapters} • e-Book
             </Text>
           </View>
         </View>
 
         <View style={styles.topBarRight}>
+          {/* Prev Document */}
+          <TouchableOpacity
+            onPress={openPrevDocument}
+            disabled={!hasPrevDocument}
+            style={[styles.iconBtn, !hasPrevDocument && { opacity: 0.3 }]}
+            accessibilityLabel="Previous Document"
+          >
+            <SkipBack size={17} color={theme.colors.textPrimary} />
+          </TouchableOpacity>
+
+          {/* Next Document */}
+          <TouchableOpacity
+            onPress={openNextDocument}
+            disabled={!hasNextDocument}
+            style={[styles.iconBtn, !hasNextDocument && { opacity: 0.3 }]}
+            accessibilityLabel="Next Document"
+          >
+            <SkipForward size={17} color={theme.colors.textPrimary} />
+          </TouchableOpacity>
+
           {/* Font Resizing Controls */}
           <TouchableOpacity
             onPress={() => setFontSize((s) => Math.max(12, s - 2))}
             style={styles.iconBtn}
+            accessibilityLabel="Decrease font size"
           >
             <Minus size={16} color={theme.colors.textSecondary} />
           </TouchableOpacity>
@@ -49,8 +105,9 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
           </Text>
 
           <TouchableOpacity
-            onPress={() => setFontSize((s) => Math.min(26, s + 2))}
+            onPress={() => setFontSize((s) => Math.min(28, s + 2))}
             style={styles.iconBtn}
+            accessibilityLabel="Increase font size"
           >
             <Plus size={16} color={theme.colors.textSecondary} />
           </TouchableOpacity>
@@ -58,6 +115,7 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
           <TouchableOpacity
             onPress={() => shareFileNative(document.uri, document.name)}
             style={styles.iconBtn}
+            accessibilityLabel="Share eBook"
           >
             <Share2 size={18} color={theme.colors.textSecondary} />
           </TouchableOpacity>
@@ -65,7 +123,7 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
       </GlassSurface>
 
       {/* Reader Body */}
-      <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
+      {loading ? <View style={styles.loading}><ActivityIndicator color={theme.colors.accent} /><Text style={{ color: theme.colors.textSecondary }}>Reading eBook…</Text></View> : error ? <View style={styles.loading}><Text style={{ color: theme.colors.textPrimary, textAlign: 'center' }}>{error}. Use Share to open in another app.</Text></View> : <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
         <View style={styles.readerSheet}>
           <View style={styles.chapterBadge}>
             <BookOpen size={16} color="#EC4899" />
@@ -74,23 +132,9 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
 
           <Text style={styles.chapterTitle}>{document.name.replace(/\.[^/.]+$/, '').replace(/_/g, ' ')}</Text>
 
-          <Text style={[styles.bodyText, { fontSize, lineHeight: fontSize * 1.6 }]}>
-            Chapter {chapter} of {document.name}. Reading progress and text font scaling are saved locally.
-            In an offline-first mobile document reader, state changes flow through a local-only transaction layer,
-            protecting user files from corruption and ensuring fluid reading without network dependencies.
-          </Text>
-
-          <Text style={[styles.bodyText, { fontSize, lineHeight: fontSize * 1.6 }]}>
-            By isolating the document parser from the presentation layer, the application cleanly supports multiple document
-            formats: PDF, Word, Excel, Markdown, and EPUB eBooks through independent, modular offline adapters.
-          </Text>
-
-          <Text style={[styles.bodyText, { fontSize, lineHeight: fontSize * 1.6 }]}>
-            Reading position is restored automatically when reopening this eBook. Destructive operations are confirmed
-            at the system level, keeping user confidence high and data permanently safe.
-          </Text>
+          <Text style={[styles.bodyText, { fontSize, lineHeight: fontSize * 1.6 }]}>{chapters[chapter - 1]}</Text>
         </View>
-      </ScrollView>
+      </ScrollView>}
 
       {/* Chapter Navigation Footer */}
       <View style={styles.bottomBarContainer}>
@@ -126,6 +170,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import { DocumentRecord } from '../types/document';
 import { ThemeMode } from '../types/theme';
 
@@ -6,6 +7,7 @@ const KEYS = {
   DOCUMENTS: '@pdf_reader_documents_v1',
   THEME_PREFERENCES: '@pdf_reader_theme_prefs_v1',
   SECURITY_SETTINGS: '@pdf_reader_security_v1',
+  AUTHORIZED_FOLDER_URI: '@pdf_reader_saf_folder_v1',
 };
 
 export interface StoredThemePreferences {
@@ -18,6 +20,34 @@ export interface StoredSecuritySettings {
   appLockEnabled: boolean;
   pin: string | null;
 }
+
+/**
+ * Persistence for Authorized Storage Directory (SAF)
+ */
+export const saveAuthorizedFolderUri = async (uri: string): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(KEYS.AUTHORIZED_FOLDER_URI, uri);
+  } catch (error) {
+    console.warn('Failed to save authorized folder uri:', error);
+  }
+};
+
+export const loadAuthorizedFolderUri = async (): Promise<string | null> => {
+  try {
+    return await AsyncStorage.getItem(KEYS.AUTHORIZED_FOLDER_URI);
+  } catch (error) {
+    console.warn('Failed to load authorized folder uri:', error);
+    return null;
+  }
+};
+
+export const clearAuthorizedFolderUri = async (): Promise<void> => {
+  try {
+    await AsyncStorage.removeItem(KEYS.AUTHORIZED_FOLDER_URI);
+  } catch (error) {
+    console.warn('Failed to clear authorized folder uri:', error);
+  }
+};
 
 /**
  * Persistence Service for Documents (Bookmarks, Annotations, Reading positions, Recents, Favourites)
@@ -95,7 +125,9 @@ export const clearAllPersistentData = async (): Promise<void> => {
       KEYS.DOCUMENTS,
       KEYS.THEME_PREFERENCES,
       KEYS.SECURITY_SETTINGS,
+      KEYS.AUTHORIZED_FOLDER_URI,
     ]);
+    await SecureStore.deleteItemAsync('document_reader_app_lock_pin');
   } catch (error) {
     console.warn('Failed to clear persistent data:', error);
   }

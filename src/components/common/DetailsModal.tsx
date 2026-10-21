@@ -5,6 +5,7 @@ import { DocumentRecord } from '../../types/document';
 import { useGlassTheme } from '../../context/ThemeContext';
 import { FORMAT_REGISTRY } from '../../constants/formats';
 import { GlassSurface } from './GlassSurface';
+import { BlurView } from 'expo-blur';
 
 interface DetailsModalProps {
   visible: boolean;
@@ -12,26 +13,15 @@ interface DetailsModalProps {
   onClose: () => void;
 }
 
-export const DetailsModal = ({
-  visible,
-  document,
-  onClose,
-}: DetailsModalProps) => {
+interface DetailRowProps {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+}
+
+const DetailRow = ({ icon, label, value }: DetailRowProps) => {
   const { theme } = useGlassTheme();
-
-  if (!document) return null;
-
-  const format = FORMAT_REGISTRY[document.type];
-
-  const DetailRow = ({
-    icon,
-    label,
-    value,
-  }: {
-    icon: React.ReactNode;
-    label: string;
-    value: string;
-  }) => (
+  return (
     <View style={styles.detailRow}>
       <View style={styles.detailLeft}>
         {icon}
@@ -47,6 +37,18 @@ export const DetailsModal = ({
       </Text>
     </View>
   );
+};
+
+export const DetailsModal = ({
+  visible,
+  document,
+  onClose,
+}: DetailsModalProps) => {
+  const { theme } = useGlassTheme();
+
+  if (!document) return null;
+
+  const format = FORMAT_REGISTRY[document.type];
 
   return (
     <Modal
@@ -56,6 +58,7 @@ export const DetailsModal = ({
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>
+        <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
         <GlassSurface
           borderRadius={theme.radius.xl}
           borderWidth={1}

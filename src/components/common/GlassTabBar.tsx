@@ -1,8 +1,9 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Files, Clock, PlusCircle, Star, Settings } from 'lucide-react-native';
+import { Files, Clock, Plus, Star, Settings } from 'lucide-react-native';
 import { useGlassTheme } from '../../context/ThemeContext';
 import { GlassSurface } from './GlassSurface';
+import { LinearGradient } from 'expo-linear-gradient';
 
 export type TabId = 'home' | 'recents' | 'add' | 'favourites' | 'settings';
 
@@ -17,28 +18,28 @@ export const GlassTabBar = ({
   onTabChange,
   onAddPress,
 }: GlassTabBarProps) => {
-  const { theme } = useGlassTheme();
+  const { theme, isDark } = useGlassTheme();
 
-  const tabs: Array<{
+  const tabs: {
     id: TabId;
     label: string;
     icon: (color: string, focused: boolean) => React.ReactNode;
     isAddAction?: boolean;
-  }> = [
+  }[] = [
     {
       id: 'home',
       label: 'Home',
-      icon: (color) => <Files size={20} color={color} />,
+      icon: (color) => <Files size={19} color={color} />,
     },
     {
       id: 'recents',
       label: 'Recents',
-      icon: (color) => <Clock size={20} color={color} />,
+      icon: (color) => <Clock size={19} color={color} />,
     },
     {
       id: 'add',
       label: 'Open',
-      icon: () => <PlusCircle size={28} color="#FFFFFF" fill={theme.colors.accent} />,
+      icon: () => <Plus size={22} color="#FFFFFF" strokeWidth={2.5} />,
       isAddAction: true,
     },
     {
@@ -46,7 +47,7 @@ export const GlassTabBar = ({
       label: 'Favourites',
       icon: (color, focused) => (
         <Star
-          size={20}
+          size={19}
           color={color}
           fill={focused ? '#F59E0B' : 'transparent'}
         />
@@ -55,17 +56,17 @@ export const GlassTabBar = ({
     {
       id: 'settings',
       label: 'Settings',
-      icon: (color) => <Settings size={20} color={color} />,
+      icon: (color) => <Settings size={19} color={color} />,
     },
   ];
 
   return (
     <View style={styles.outerContainer}>
       <GlassSurface
-        borderRadius={theme.radius.xl}
+        borderRadius={28}
         borderWidth={1}
         style={styles.bar}
-        intensity={55}
+        intensity={65}
         elevated
       >
         {tabs.map((tab) => {
@@ -78,9 +79,16 @@ export const GlassTabBar = ({
                 key={tab.id}
                 onPress={onAddPress}
                 activeOpacity={0.8}
-                style={styles.addButton}
+                style={styles.addButtonWrapper}
               >
-                {tab.icon(color, isFocused)}
+                <LinearGradient
+                  colors={['#38BDF8', '#2563EB']}
+                  style={styles.addButton}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                >
+                  {tab.icon(color, isFocused)}
+                </LinearGradient>
               </TouchableOpacity>
             );
           }
@@ -90,7 +98,20 @@ export const GlassTabBar = ({
               key={tab.id}
               onPress={() => onTabChange(tab.id)}
               activeOpacity={0.7}
-              style={styles.tabItem}
+              style={[
+                styles.tabItem,
+                isFocused && [
+                  styles.activeTabItem,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(56, 189, 248, 0.16)'
+                      : 'rgba(2, 132, 199, 0.12)',
+                    borderColor: isDark
+                      ? 'rgba(56, 189, 248, 0.32)'
+                      : 'rgba(2, 132, 199, 0.22)',
+                  },
+                ],
+              ]}
             >
               {tab.icon(color, isFocused)}
               <Text
@@ -125,7 +146,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    paddingVertical: 8,
+    paddingVertical: 6,
     paddingHorizontal: 8,
     width: '100%',
     maxWidth: 480,
@@ -136,14 +157,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
+    paddingVertical: 5,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  activeTabItem: {
+    borderWidth: 1,
   },
   tabLabel: {
     fontSize: 10,
   },
-  addButton: {
-    width: 48,
-    height: 48,
+  addButtonWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  addButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#38BDF8',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.45,
+    shadowRadius: 8,
+    elevation: 6,
   },
 });
