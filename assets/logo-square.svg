@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Offline Document Reader</title><g transform="translate(5.12 5.12) scale(0.96)">
+  <defs>
+    <!-- Background Gradient -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="50%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0A0F1D"/>
+    </linearGradient>
+
+    <!-- Glass Surface Gradient -->
+    <linearGradient id="glassGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0.9"/>
+    </linearGradient>
+
+    <!-- Back Page Gradient -->
+    <linearGradient id="backDocGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#818CF8" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#4F46E5" stop-opacity="0.6"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Squircle Base for App Icon -->
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#bgGrad)"/>
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="none" stroke="rgba(255, 255, 255, 0.12)" stroke-width="2"/>
+
+  <!-- Back Layer Document (Floating at 15deg tilt) -->
+  <g transform="matrix(0.9659 -0.2588 0.2588 0.9659 18 42)">
+    <rect x="52" y="44" width="96" height="136" rx="14" fill="url(#backDocGrad)" stroke="rgba(255, 255, 255, 0.2)" stroke-width="2"/>
+  </g>
+
+  <!-- Front Layer Document (Upright, Frosted Glass Sheet) -->
+  <g>
+    <!-- Document Body with Folded Top-Right Corner -->
+    <path d="M 64 60 C 64 51.163 71.163 44 80 44 L 148 44 L 192 88 L 192 196 C 192 204.837 184.837 212 176 212 L 80 212 C 71.163 212 64 204.837 64 196 Z"
+          fill="url(#glassGrad)"/>
+    
+    <!-- Outer Glass Specular Border -->
+    <path d="M 64 60 C 64 51.163 71.163 44 80 44 L 148 44 L 192 88 L 192 196 C 192 204.837 184.837 212 176 212 L 80 212 C 71.163 212 64 204.837 64 196 Z"
+          fill="none" stroke="rgba(255, 255, 255, 0.4)" stroke-width="2.5"/>
+
+    <!-- Folded Flap Corner -->
+    <path d="M 148 44 L 148 76 C 148 82.627 153.373 88 160 88 L 192 88 Z"
+          fill="#1E293B" fill-opacity="0.35"/>
+    <path d="M 148 44 L 148 76 C 148 82.627 153.373 88 160 88 L 192 88 Z"
+          fill="none" stroke="rgba(255, 255, 255, 0.3)" stroke-width="2"/>
+
+    <!-- Reading Content Lines (Clean Optical Geometry) -->
+    <rect x="92" y="112" width="72" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.95"/>
+    <rect x="92" y="132" width="72" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.8"/>
+    <rect x="92" y="152" width="48" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.8"/>
+
+    <!-- Accent Optical Diamond/Lens at Bottom Right (Reading Focal Point) -->
+    <circle cx="158" cy="172" r="14" fill="#0284C7" fill-opacity="0.4"/>
+    <circle cx="158" cy="172" r="8" fill="#38BDF8"/>
+    <circle cx="158" cy="172" r="3" fill="#FFFFFF"/>
+  </g>
+</g></svg>
