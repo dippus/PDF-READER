@@ -296,10 +296,10 @@ export const SettingsScreen = () => {
               <ShieldCheck size={18} color={theme.colors.success} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.compactTitle, { color: theme.colors.textPrimary }]}>
-                  Zero Network Leak
+                  Security & Storage Check
                 </Text>
                 <Text style={[styles.compactSub, { color: theme.colors.textMuted }]} numberOfLines={1}>
-                  100% Offline • 0 Net Traffic • Sandboxed
+                  Keystore, Biometrics & Local Event Logs
                 </Text>
               </View>
             </View>

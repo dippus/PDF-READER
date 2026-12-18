@@ -1,10 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
-import { ChevronLeft, Share2, Printer, Copy, Check, SkipBack, SkipForward, ZoomIn, ZoomOut } from 'lucide-react-native';
+import { ChevronLeft, Share2, Printer, Copy, Check, SkipBack, SkipForward, ZoomIn, ZoomOut, ExternalLink } from 'lucide-react-native';
 import { DocumentRecord } from '../../../types/document';
 import { useGlassTheme } from '../../../context/ThemeContext';
 import { useDocuments } from '../../../context/DocumentContext';
-import { openDocumentInExternalApp, printDocumentNative, readDocumentTextContent } from '../../../services/fileService';
+import {
+  copyTextToClipboard,
+  openDocumentInExternalApp,
+  printDocumentNative,
+  readDocumentTextContent,
+} from '../../../services/fileService';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassSurface } from '../../common/GlassSurface';
 
@@ -26,41 +31,24 @@ export const TextViewer = ({ document, onBack }: TextViewerProps) => {
   } = useDocuments();
   const [copied, setCopied] = useState(false);
   const [fileContent, setFileContent] = useState<string | null>(null);
+  const [readFailed, setReadFailed] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [fontSize, setFontSize] = useState<number>(14);
 
   const isMarkdown = document.type === 'md';
 
-  const defaultSample = isMarkdown
-    ? `# ${document.name.replace(/\.[^/.]+$/, '')}
-
-## Offline Document Reader --- Glassmorphism UI
-
-### 1. Visual Direction
-- **Translucent surfaces** over controlled gradient backgrounds.
-- **Subtle light border** to define glass edges.
-- **Selective blur** for navigation, dialogs, and floating controls.
-
-### 2. Verified Capabilities
-- 100% offline document parsing and local caching.
-- Zero network leakage and privacy first.
-- Reversible recents removal vs permanent device deletion.
-`
-    : `[${new Date(document.modifiedAt).toISOString()}] SYSTEM LOG: ${document.name}
-FILE SIZE: ${(document.sizeBytes / 1024).toFixed(1)} KB
-STORAGE URI: ${document.uri}
-STATUS: Indexed successfully by Scoped Storage Framework.
-SECURITY: In-memory authentication verified.
-`;
-
   useEffect(() => {
     let isMounted = true;
     (async () => {
       setIsLoading(true);
+      setReadFailed(false);
       const dynamicContent = await readDocumentTextContent(document.uri);
       if (isMounted) {
-        if (dynamicContent && dynamicContent.trim().length > 0) {
+        if (dynamicContent !== null) {
           setFileContent(dynamicContent);
+        } else {
+          setFileContent(null);
+          setReadFailed(true);
         }
         setIsLoading(false);
       }
@@ -70,18 +58,21 @@ SECURITY: In-memory authentication verified.
     };
   }, [document.uri]);
 
-  const activeText = fileContent || defaultSample;
-  const lineCount = activeText.split('\n').length;
-  const wordCount = activeText.split(/\s+/).filter(Boolean).length;
+  const activeText = fileContent ?? '';
+  const lineCount = activeText ? activeText.split('\n').length : 0;
+  const wordCount = activeText ? activeText.split(/\s+/).filter(Boolean).length : 0;
 
-  const handleCopy = () => {
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopy = async () => {
+    if (!activeText) return;
+    const ok = await copyTextToClipboard(activeText);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
   };
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      {/* Top Bar */}
       <GlassSurface borderRadius={0} style={[styles.topBar, { paddingTop: Math.max(12, insets.top) }]}>
         <View style={styles.topBarLeft}>
           <TouchableOpacity onPress={onBack} style={styles.backBtn} accessibilityLabel="Back">
@@ -98,7 +89,6 @@ SECURITY: In-memory authentication verified.
         </View>
 
         <View style={styles.topBarRight}>
-          {/* Prev Document */}
           <TouchableOpacity
             onPress={openPrevDocument}
             disabled={!hasPrevDocument}
@@ -108,7 +98,6 @@ SECURITY: In-memory authentication verified.
             <SkipBack size={17} color={theme.colors.textPrimary} />
           </TouchableOpacity>
 
-          {/* Next Document */}
           <TouchableOpacity
             onPress={openNextDocument}
             disabled={!hasNextDocument}
@@ -118,7 +107,6 @@ SECURITY: In-memory authentication verified.
             <SkipForward size={17} color={theme.colors.textPrimary} />
           </TouchableOpacity>
 
-          {/* Zoom Out Font */}
           <TouchableOpacity
             onPress={() => setFontSize((s) => Math.max(11, s - 1))}
             style={styles.iconBtn}
@@ -127,7 +115,6 @@ SECURITY: In-memory authentication verified.
             <ZoomOut size={17} color={theme.colors.textSecondary} />
           </TouchableOpacity>
 
-          {/* Zoom In Font */}
           <TouchableOpacity
             onPress={() => setFontSize((s) => Math.min(26, s + 1))}
             style={styles.iconBtn}
@@ -136,7 +123,12 @@ SECURITY: In-memory authentication verified.
             <ZoomIn size={17} color={theme.colors.textSecondary} />
           </TouchableOpacity>
 
-          <TouchableOpacity onPress={handleCopy} style={styles.iconBtn} accessibilityLabel="Copy content">
+          <TouchableOpacity
+            onPress={handleCopy}
+            disabled={!activeText}
+            style={[styles.iconBtn, !activeText && { opacity: 0.3 }]}
+            accessibilityLabel="Copy content"
+          >
             {copied ? (
               <Check size={17} color={theme.colors.success} />
             ) : (
@@ -162,13 +154,28 @@ SECURITY: In-memory authentication verified.
         </View>
       </GlassSurface>
 
-      {/* Text Body */}
       {isLoading ? (
         <View style={styles.loadingWrapper}>
           <ActivityIndicator size="large" color={theme.colors.accent} />
           <Text style={[styles.loadingText, { color: theme.colors.textSecondary }]}>
             Loading document content...
           </Text>
+        </View>
+      ) : readFailed ? (
+        <View style={styles.errorState}>
+          <Text style={[styles.errorTitle, { color: theme.colors.textPrimary }]}>
+            Could not read this text file
+          </Text>
+          <Text style={[styles.errorSub, { color: theme.colors.textSecondary }]}>
+            The file may have been moved, use an unsupported encoding, or require another app.
+          </Text>
+          <TouchableOpacity
+            onPress={() => openDocumentInExternalApp(document.uri, document.name)}
+            style={[styles.externalBtn, { backgroundColor: theme.colors.accent }]}
+          >
+            <ExternalLink size={16} color="#FFFFFF" />
+            <Text style={styles.externalBtnText}>Open with External App</Text>
+          </TouchableOpacity>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={true}>
@@ -181,7 +188,7 @@ SECURITY: In-memory authentication verified.
               ]}
               selectable
             >
-              {activeText}
+              {activeText.length > 0 ? activeText : '(This file is empty)'}
             </Text>
           </View>
         </ScrollView>
@@ -235,6 +242,37 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingText: {
+    fontSize: 14,
+  },
+  errorState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 28,
+    gap: 10,
+  },
+  errorTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  errorSub: {
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 19,
+  },
+  externalBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 10,
+    marginTop: 8,
+  },
+  externalBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
     fontSize: 14,
   },
   scrollBody: {

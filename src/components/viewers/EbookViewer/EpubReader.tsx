@@ -25,14 +25,20 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
     currentDocumentIndex,
     totalDocumentsCount,
   } = useDocuments();
+  const isSupportedEpub = /\.epub$/i.test(document.name);
   const [chapter, setChapter] = useState(1);
   const [fontSize, setFontSize] = useState(16);
   const [chapters, setChapters] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(isSupportedEpub);
+  const [error, setError] = useState<string | null>(
+    isSupportedEpub
+      ? null
+      : 'Only .epub files can be viewed inline. Use Share to open .mobi/.azw files in an eBook app'
+  );
   const totalChapters = chapters.length;
 
   useEffect(() => {
+    if (!isSupportedEpub) return;
     let mounted = true;
     parseEpubChapters(document.uri)
       .then((result) => {
@@ -50,7 +56,7 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
     return () => {
       mounted = false;
     };
-  }, [document.uri]);
+  }, [document.uri, isSupportedEpub]);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -149,7 +155,7 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
           </TouchableOpacity>
 
           <Text style={[styles.progressText, { color: theme.colors.accent }]}>
-            {Math.round((chapter / totalChapters) * 100)}% Finished
+            {totalChapters > 0 ? `${Math.round((chapter / totalChapters) * 100)}% Finished` : '0%'}
           </Text>
 
           <TouchableOpacity

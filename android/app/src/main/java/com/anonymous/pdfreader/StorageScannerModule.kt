@@ -1,5 +1,8 @@
 package com.anonymous.pdfreader
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -87,16 +90,54 @@ class StorageScannerModule(private val reactContext: ReactApplicationContext) :
     }
 
     @ReactMethod
+    fun copyToClipboard(text: String, promise: Promise) {
+        try {
+            val clipboard = reactContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = ClipData.newPlainText("Document Text", text)
+            clipboard.setPrimaryClip(clip)
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("CLIPBOARD_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
     fun readFileBase64(uriString: String, promise: Promise) {
         Thread {
             try {
+                val maxBytes = 25L * 1024L * 1024L
                 val cleanPath = if (uriString.startsWith("file://")) uriString.substring(7) else uriString
                 val bytes: ByteArray = if (cleanPath.startsWith("/") && File(cleanPath).exists()) {
-                    File(cleanPath).readBytes()
+                    val f = File(cleanPath)
+                    if (f.length() > maxBytes) {
+                        promise.reject("FILE_TOO_LARGE", "This file is over 25 MB.")
+                        return@Thread
+                    }
+                    f.readBytes()
                 } else {
                     val uri = Uri.parse(uriString)
-                    reactContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: throw Exception("Could not open input stream for $uriString")
+                    reactContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                        if (afd.length > maxBytes) {
+                            promise.reject("FILE_TOO_LARGE", "This file is over 25 MB.")
+                            return@Thread
+                        }
+                    }
+                    reactContext.contentResolver.openInputStream(uri)?.use { input ->
+                        val buffer = ByteArray(16384)
+                        val out = java.io.ByteArrayOutputStream()
+                        var totalRead = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            totalRead += read
+                            if (totalRead > maxBytes) {
+                                promise.reject("FILE_TOO_LARGE", "This file is over 25 MB.")
+                                return@Thread
+                            }
+                            out.write(buffer, 0, read)
+                        }
+                        out.toByteArray()
+                    } ?: throw Exception("Could not open input stream for $uriString")
                 }
                 val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
                 promise.resolve(base64)
@@ -131,15 +172,11 @@ class StorageScannerModule(private val reactContext: ReactApplicationContext) :
             val cleanPath = if (uriString.startsWith("file://")) uriString.substring(7) else uriString
             val targetUri: Uri = if (cleanPath.startsWith("/") && File(cleanPath).exists()) {
                 val file = File(cleanPath)
-                try {
-                    androidx.core.content.FileProvider.getUriForFile(
-                        reactContext,
-                        reactContext.packageName + ".fileprovider",
-                        file
-                    )
-                } catch (e: Exception) {
-                    Uri.fromFile(file)
-                }
+                androidx.core.content.FileProvider.getUriForFile(
+                    reactContext,
+                    reactContext.packageName + ".fileprovider",
+                    file
+                )
             } else {
                 Uri.parse(uriString)
             }

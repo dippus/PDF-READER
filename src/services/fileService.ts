@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
 import * as FileSystem from 'expo-file-system/legacy';
-import { Platform, NativeModules } from 'react-native';
+import { Platform, NativeModules, Share } from 'react-native';
 import { DocumentRecord, DocumentType } from '../types/document';
 import { getFormatFromFilename } from '../constants/formats';
 
@@ -500,20 +500,51 @@ export const shareFileNative = async (uri: string, filename: string): Promise<bo
   }
 };
 
-export const printDocumentNative = async (uri: string, filename: string): Promise<boolean> => {
+export const copyTextToClipboard = async (text: string): Promise<boolean> => {
   try {
-    // If it's a web/URI supported print
-    if (uri.startsWith('http') || uri.startsWith('file://')) {
-      await Print.printAsync({
-        uri,
-      });
+    if (Platform.OS === 'android' && StorageScanner && StorageScanner.copyToClipboard) {
+      await StorageScanner.copyToClipboard(text);
       return true;
     }
-    // Fallback html representation
-    await Print.printAsync({
-      html: `<html><body><h1>${filename}</h1><p>Document printed from Offline Document Reader.</p></body></html>`,
-    });
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+    await Share.share({ message: text });
     return true;
+  } catch (err) {
+    console.warn('Clipboard copy error:', err);
+    return false;
+  }
+};
+
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+export const printDocumentNative = async (uri: string, filename: string): Promise<boolean> => {
+  try {
+    const docType = getFormatFromFilename(filename);
+    if (docType === 'pdf' && (uri.startsWith('http') || uri.startsWith('file://') || uri.startsWith('content://'))) {
+      await Print.printAsync({ uri });
+      return true;
+    }
+
+    if (docType === 'txt' || docType === 'md' || docType === 'csv') {
+      const content = await readDocumentTextContent(uri);
+      if (content !== null) {
+        await Print.printAsync({
+          html: `<html><body style="font-family:monospace;white-space:pre-wrap;padding:24px;"><h2>${escapeHtml(filename)}</h2><pre style="white-space:pre-wrap;font-size:12px;">${escapeHtml(content)}</pre></body></html>`,
+        });
+        return true;
+      }
+    }
+
+    // Binary Office/eBook documents cannot be printed directly as raw files via expo-print
+    return await openDocumentInExternalApp(uri, filename);
   } catch (err) {
     console.warn('Print error:', err);
     return false;

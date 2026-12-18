@@ -103,7 +103,7 @@ export const FORMAT_REGISTRY: Record<DocumentType, FormatMeta> = {
     color: '#6B7280',
     lightColor: '#4B5563',
     category: 'primary',
-    isRenderSupportedOffline: true,
+    isRenderSupportedOffline: false,
     canAnnotate: false,
   },
 };

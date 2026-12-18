@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, FlatList, ActivityIndicator } from 'react-native';
 import { ChevronLeft, Printer, Table, ExternalLink, SkipBack, SkipForward, ZoomIn, ZoomOut } from 'lucide-react-native';
 import { DocumentRecord } from '../../../types/document';
 import { useGlassTheme } from '../../../context/ThemeContext';
@@ -172,54 +172,56 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
         </View>
       ) : gridData.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={true} style={styles.horizontalScroll}>
-          <ScrollView showsVerticalScrollIndicator={true}>
-            <View style={styles.gridContainer}>
-              {gridData.map((row, rIdx) => {
-                const isHeader = rIdx === 0;
-                const isTotal = rIdx === gridData.length - 1 && gridData.length > 3;
+          <FlatList
+            data={gridData}
+            keyExtractor={(_, idx) => String(idx)}
+            contentContainerStyle={styles.gridContainer}
+            initialNumToRender={25}
+            maxToRenderPerBatch={25}
+            windowSize={7}
+            renderItem={({ item: row, index: rIdx }) => {
+              const isHeader = rIdx === 0;
+              const isTotal = rIdx === gridData.length - 1 && gridData.length > 3;
 
-                return (
-                  <View
-                    key={rIdx}
-                    style={[
-                      styles.gridRow,
-                      isHeader && styles.headerRow,
-                      isTotal && styles.totalRow,
-                    ]}
-                  >
-                    {/* Row index indicator */}
-                    <View style={styles.indexCell}>
-                      <Text style={styles.indexText}>{isHeader ? '#' : rIdx}</Text>
-                    </View>
-
-                    {row.map((cell, cIdx) => (
-                      <View
-                        key={cIdx}
-                        style={[
-                          styles.cell,
-                          isHeader && styles.headerCell,
-                          { width: Math.round(120 * cellScale) },
-                          cIdx === 0 && { width: Math.round(140 * cellScale) },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.cellText,
-                            isHeader && styles.headerCellText,
-                            isTotal && { fontWeight: '700' },
-                            { fontSize: Math.round(13 * cellScale) },
-                          ]}
-                          selectable
-                        >
-                          {cell}
-                        </Text>
-                      </View>
-                    ))}
+              return (
+                <View
+                  style={[
+                    styles.gridRow,
+                    isHeader && styles.headerRow,
+                    isTotal && styles.totalRow,
+                  ]}
+                >
+                  <View style={styles.indexCell}>
+                    <Text style={styles.indexText}>{isHeader ? '#' : rIdx}</Text>
                   </View>
-                );
-              })}
-            </View>
-          </ScrollView>
+
+                  {row.map((cell, cIdx) => (
+                    <View
+                      key={cIdx}
+                      style={[
+                        styles.cell,
+                        isHeader && styles.headerCell,
+                        { width: Math.round(120 * cellScale) },
+                        cIdx === 0 && { width: Math.round(140 * cellScale) },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.cellText,
+                          isHeader && styles.headerCellText,
+                          isTotal && { fontWeight: '700' },
+                          { fontSize: Math.round(13 * cellScale) },
+                        ]}
+                        selectable
+                      >
+                        {cell}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              );
+            }}
+          />
         </ScrollView>
       ) : (
         <View style={styles.binaryCardContainer}>

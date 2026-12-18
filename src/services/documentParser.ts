@@ -2,6 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { NativeModules, Platform } from 'react-native';
 import { unzipSync } from 'fflate';
 import * as XLSX from 'xlsx';
+import { readDocumentTextContent } from './fileService';
 
 const { StorageScanner } = NativeModules;
 
@@ -43,7 +44,7 @@ const decodeBase64 = (value: string): Uint8Array => {
 };
 
 const readDocumentBytes = async (uri: string): Promise<Uint8Array> => {
-  // 1. High-performance native reader (reads any external storage/content URI without permission restrictions)
+  // 1. High-performance native reader (reads any external storage/content URI with 25 MB OOM guard)
   if (Platform.OS === 'android' && StorageScanner && StorageScanner.readFileBase64) {
     try {
       const base64 = await StorageScanner.readFileBase64(uri);
@@ -51,18 +52,27 @@ const readDocumentBytes = async (uri: string): Promise<Uint8Array> => {
         return decodeBase64(base64);
       }
     } catch (nativeErr) {
+      const errMsg = nativeErr instanceof Error ? nativeErr.message : String(nativeErr);
+      if (/over 25 MB|FILE_TOO_LARGE/i.test(errMsg)) {
+        throw new Error('This file is over 25 MB. Open it in another app to avoid slowing down your device.');
+      }
       console.warn('Native readFileBase64 fallback:', nativeErr);
     }
   }
 
-  // 2. Fallback to FileSystem
+  // 2. Fallback to FileSystem with explicit size check outside info-fetch catch
+  let fileSize = 0;
   try {
     const info = await FileSystem.getInfoAsync(uri);
-    if (info && info.exists && info.size && info.size > MAX_PARSE_SIZE_BYTES) {
-      throw new Error('This file is over 25 MB. Open it in another app to avoid slowing down your device.');
+    if (info && info.exists && info.size) {
+      fileSize = info.size;
     }
   } catch {
     // Info check may not be available on some content:// providers, proceed to read
+  }
+
+  if (fileSize > MAX_PARSE_SIZE_BYTES) {
+    throw new Error('This file is over 25 MB. Open it in another app to avoid slowing down your device.');
   }
 
   const base64 = await FileSystem.readAsStringAsync(uri, {
@@ -156,7 +166,10 @@ export interface ParsedWorkbook {
 
 export const parseWorkbook = async (uri: string, filename: string): Promise<ParsedWorkbook> => {
   if (/\.(csv|tsv)$/i.test(filename)) {
-    const text = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.UTF8 });
+    const text = await readDocumentTextContent(uri);
+    if (text === null) {
+      throw new Error('This CSV/TSV file could not be read.');
+    }
     const rows = text.split(/\r?\n/).filter(Boolean).map((line) => line.split(/\t|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((cell) => cell.replace(/^"|"$/g, '').replace(/""/g, '"')));
     return { sheets: ['Sheet1'], rowsBySheet: { Sheet1: rows } };
   }

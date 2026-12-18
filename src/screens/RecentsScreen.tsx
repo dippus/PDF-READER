@@ -4,6 +4,7 @@ import { Clock, Trash2, ArrowRight, BookOpen } from 'lucide-react-native';
 import { DocumentRecord } from '../types/document';
 import { useGlassTheme } from '../context/ThemeContext';
 import { useDocuments } from '../context/DocumentContext';
+import { shareFileNative, printDocumentNative } from '../services/fileService';
 import { GlassHeader } from '../components/common/GlassHeader';
 import { GlassSurface } from '../components/common/GlassSurface';
 import { DocumentListItem } from '../components/library/DocumentListItem';
@@ -168,8 +169,12 @@ export const RecentsScreen = () => {
         onToggleFavourite={() => {
           if (selectedDocForMenu) toggleFavourite(selectedDocForMenu.id);
         }}
-        onShare={() => {}}
-        onPrint={() => {}}
+        onShare={() => {
+          if (selectedDocForMenu) shareFileNative(selectedDocForMenu.uri, selectedDocForMenu.name);
+        }}
+        onPrint={() => {
+          if (selectedDocForMenu) printDocumentNative(selectedDocForMenu.uri, selectedDocForMenu.name);
+        }}
         onShowDetails={() => setDetailsModalDoc(selectedDocForMenu)}
         onRemoveFromRecents={() => {
           if (selectedDocForMenu) {

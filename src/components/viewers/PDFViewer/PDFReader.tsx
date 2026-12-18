@@ -4,13 +4,12 @@ import Pdf, { PdfRef } from 'react-native-pdf';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Bookmark,
+  BookMarked,
   ChevronLeft,
   ChevronRight,
   Share2,
   ZoomIn,
   ZoomOut,
-  Book,
-  Type,
   Maximize2,
   Minimize2,
   ExternalLink,
@@ -24,8 +23,7 @@ import { useDocuments } from '../../../context/DocumentContext';
 import { shareFileNative } from '../../../services/fileService';
 import { GlassSurface } from '../../common/GlassSurface';
 import { PasswordPromptModal } from './PasswordPromptModal';
-import { BookModeView } from './BookModeView';
-import { BookTypographyModal, BookSettings } from './BookTypographyModal';
+import { BookmarksDrawer } from './BookmarksDrawer';
 
 interface PDFReaderProps {
   document: DocumentRecord;
@@ -39,7 +37,6 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
     updateReadingPosition,
     addBookmark,
     removeBookmark,
-    addAnnotation,
     openNextDocument,
     openPrevDocument,
     hasNextDocument,
@@ -48,30 +45,19 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
     totalDocumentsCount,
   } = useDocuments();
   const pdfRef = useRef<PdfRef>(null);
+  const hasAttemptedPasswordRef = useRef(false);
   const [currentPage, setCurrentPage] = useState(Math.max(1, document.lastReadPage || 1));
   const [totalPages, setTotalPages] = useState(document.totalPages || 0);
   const [zoomLevel, setZoomLevel] = useState(1.0);
   const [displayScale, setDisplayScale] = useState(1.0);
   const [password, setPassword] = useState<string | undefined>();
   const [passwordPrompt, setPasswordPrompt] = useState(!!document.isPasswordProtected);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-
-  // Scroll mode: continuous scroll vs page-by-page snap
   const [isPagedMode, setIsPagedMode] = useState(false);
-
-  // Google PDF Clean Mode: Tap anywhere to toggle header and bottom bars
   const [isControlsVisible, setIsControlsVisible] = useState(true);
-
-  // Book Mode / Google E-Book Reading state
-  const [readingMode, setReadingMode] = useState<'standard' | 'book'>('standard');
-  const [showTypographyModal, setShowTypographyModal] = useState<boolean>(false);
-  const [bookSettings, setBookSettings] = useState<BookSettings>({
-    fontFamily: 'serif',
-    fontSize: 17,
-    paperTheme: 'sepia',
-    lineSpacing: 'normal',
-  });
+  const [showBookmarksDrawer, setShowBookmarksDrawer] = useState(false);
 
   const bookmark = useMemo(
     () => document.bookmarks?.find((item) => item.pageNumber === currentPage),
@@ -81,6 +67,9 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
   const onError = useCallback((cause: unknown) => {
     const message = cause instanceof Error ? cause.message : String(cause);
     if (/password|encrypt|decrypt/i.test(message)) {
+      setPasswordError(
+        hasAttemptedPasswordRef.current ? 'Incorrect password. Please try again.' : null
+      );
       setPasswordPrompt(true);
       setLoading(false);
       return;
@@ -92,20 +81,9 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
   const goToPage = (page: number) => {
     if (page >= 1 && page <= (totalPages || 1)) {
       setCurrentPage(page);
-      updateReadingPosition(document.id, page);
+      updateReadingPosition(document.id, page, totalPages || undefined);
       pdfRef.current?.setPage(page);
     }
-  };
-
-  const handleHighlight = (text: string) => {
-    addAnnotation(document.id, {
-      id: `ann-${Date.now()}`,
-      pageNumber: currentPage,
-      type: 'highlight',
-      color: '#FFEB3B',
-      createdAt: Date.now(),
-      text,
-    });
   };
 
   const toggleControls = () => {
@@ -113,19 +91,15 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
   };
 
   const zoomIn = () => {
-    setZoomLevel((prev) => {
-      const next = Math.min(8.0, Number((prev + 0.5).toFixed(1)));
-      setDisplayScale(next);
-      return next;
-    });
+    const next = Math.min(5.0, Number((displayScale + 0.5).toFixed(1)));
+    setZoomLevel(next);
+    setDisplayScale(next);
   };
 
   const zoomOut = () => {
-    setZoomLevel((prev) => {
-      const next = Math.max(0.5, Number((prev - 0.5).toFixed(1)));
-      setDisplayScale(next);
-      return next;
-    });
+    const next = Math.max(0.5, Number((displayScale - 0.5).toFixed(1)));
+    setZoomLevel(next);
+    setDisplayScale(next);
   };
 
   const resetZoom = () => {
@@ -154,82 +128,66 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
 
   return (
     <View style={[styles.container, { backgroundColor: isDark ? '#090D16' : '#E2E8F0' }]}>
-      {/* 1. Underlying Edge-to-Edge PDF Reader with Buttery Smooth Scroll */}
-      {readingMode === 'book' ? (
-        <View style={styles.fullScreenContainer}>
-          <BookModeView
-            document={document}
-            currentPage={currentPage}
-            totalPages={totalPages || 1}
-            settings={bookSettings}
-            onPageChange={goToPage}
-            onOpenTypography={() => setShowTypographyModal(true)}
-            onToggleBookmark={() =>
-              bookmark
-                ? removeBookmark(document.id, bookmark.id)
-                : addBookmark(document.id, currentPage, `Page ${currentPage}`)
+      <View style={styles.fullScreenContainer}>
+        <Pdf
+          ref={pdfRef}
+          source={{ uri: document.uri, cache: true }}
+          scale={zoomLevel}
+          minScale={0.5}
+          maxScale={5.0}
+          spacing={10}
+          enableAntialiasing={true}
+          enableAnnotationRendering={true}
+          showsVerticalScrollIndicator={true}
+          enableDoubleTapZoom={true}
+          enablePaging={isPagedMode}
+          fitPolicy={0}
+          onScaleChanged={(s) => setDisplayScale(s)}
+          password={password}
+          onPageSingleTap={toggleControls}
+          onLoadComplete={(pages) => {
+            setTotalPages(pages);
+            setLoading(false);
+            setError('');
+            setPasswordError(null);
+            const initial = Math.max(1, Math.min(pages, document.lastReadPage || 1));
+            updateReadingPosition(document.id, initial, pages);
+            if (initial > 1) {
+              setTimeout(() => pdfRef.current?.setPage(initial), 50);
             }
-            isBookmarked={!!bookmark}
-            onHighlightText={handleHighlight}
-          />
-        </View>
-      ) : (
-        <View style={styles.fullScreenContainer}>
-          <Pdf
-            ref={pdfRef}
-            source={{ uri: document.uri, cache: true }}
-            scale={zoomLevel}
-            minScale={1.0}
-            maxScale={8.0}
-            spacing={10}
-            enableAntialiasing={true}
-            enableAnnotationRendering={true}
-            showsVerticalScrollIndicator={true}
-            enableDoubleTapZoom={true}
-            enablePaging={isPagedMode}
-            fitPolicy={0}
-            onScaleChanged={(s) => setDisplayScale(s)}
-            password={password}
-            onPageSingleTap={toggleControls}
-            onLoadComplete={(pages) => {
-              setTotalPages(pages);
-              setLoading(false);
-              setError('');
-              const initial = Math.max(1, document.lastReadPage || 1);
-              if (initial > 1) {
-                setTimeout(() => pdfRef.current?.setPage(initial), 50);
-              }
-            }}
-            onPageChanged={(page) => {
-              setCurrentPage(page);
-              updateReadingPosition(document.id, page);
-            }}
-            onError={onError}
-            style={styles.pdf}
-          />
+          }}
+          onPageChanged={(page, pagesCount) => {
+            const resolvedTotal = pagesCount || totalPages;
+            if (pagesCount && pagesCount !== totalPages) {
+              setTotalPages(pagesCount);
+            }
+            setCurrentPage(page);
+            updateReadingPosition(document.id, page, resolvedTotal || undefined);
+          }}
+          onError={onError}
+          style={styles.pdf}
+        />
 
-          {loading && (
-            <View style={styles.overlay}>
-              <ActivityIndicator size="large" color={theme.colors.accent} />
-              <Text style={[styles.message, { color: theme.colors.textSecondary }]}>Loading PDF…</Text>
-            </View>
-          )}
+        {loading && (
+          <View style={styles.overlay}>
+            <ActivityIndicator size="large" color={theme.colors.accent} />
+            <Text style={[styles.message, { color: theme.colors.textSecondary }]}>Loading PDF…</Text>
+          </View>
+        )}
 
-          {!!error && (
-            <View style={styles.overlay}>
-              <Text style={[styles.message, { color: theme.colors.textPrimary }]}>{error}</Text>
-              <TouchableOpacity
-                onPress={() => shareFileNative(document.uri, document.name)}
-                style={[styles.action, { backgroundColor: theme.colors.accent }]}
-              >
-                <Text style={styles.actionText}>Open with External PDF Viewer</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      )}
+        {!!error && (
+          <View style={styles.overlay}>
+            <Text style={[styles.message, { color: theme.colors.textPrimary }]}>{error}</Text>
+            <TouchableOpacity
+              onPress={() => shareFileNative(document.uri, document.name)}
+              style={[styles.action, { backgroundColor: theme.colors.accent }]}
+            >
+              <Text style={styles.actionText}>Open with External PDF Viewer</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
 
-      {/* 2. Floating Header (Google PDF Style) - Toggles on tap */}
       {isControlsVisible ? (
         <View
           style={[
@@ -257,15 +215,10 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
               </Text>
               <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
                 Doc {currentDocumentIndex} of {totalDocumentsCount} •{' '}
-                {readingMode === 'book'
-                  ? `Book Mode • Page ${currentPage} of ${totalPages || 1}`
-                  : totalPages
-                  ? `Page ${currentPage} of ${totalPages}`
-                  : 'PDF'}
+                {totalPages ? `Page ${currentPage} of ${totalPages}` : 'PDF'}
               </Text>
             </View>
 
-            {/* Previous Document in Library */}
             <TouchableOpacity
               onPress={openPrevDocument}
               disabled={!hasPrevDocument}
@@ -275,7 +228,6 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
               <SkipBack size={17} color={theme.colors.textPrimary} />
             </TouchableOpacity>
 
-            {/* Next Document in Library */}
             <TouchableOpacity
               onPress={openNextDocument}
               disabled={!hasNextDocument}
@@ -285,7 +237,6 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
               <SkipForward size={17} color={theme.colors.textPrimary} />
             </TouchableOpacity>
 
-            {/* Clean Mode / Fullscreen Toggle */}
             <TouchableOpacity
               onPress={toggleControls}
               style={styles.icon}
@@ -294,36 +245,16 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
               <Maximize2 size={17} color={theme.colors.textSecondary} />
             </TouchableOpacity>
 
-            {/* Google Book Mode Toggle */}
             <TouchableOpacity
-              onPress={() => setReadingMode((m) => (m === 'standard' ? 'book' : 'standard'))}
-              style={[
-                styles.icon,
-                readingMode === 'book' && {
-                  backgroundColor: theme.colors.accent,
-                  borderRadius: 10,
-                },
-              ]}
-              accessibilityLabel="Toggle Google Book Reading Mode"
+              onPress={() => setShowBookmarksDrawer(true)}
+              style={styles.icon}
+              accessibilityLabel="View saved bookmarks"
             >
-              <Book
-                size={17}
-                color={readingMode === 'book' ? '#FFFFFF' : theme.colors.textSecondary}
+              <BookMarked
+                size={18}
+                color={(document.bookmarks?.length || 0) > 0 ? theme.colors.accent : theme.colors.textSecondary}
               />
             </TouchableOpacity>
-
-            {readingMode === 'book' && (
-              <TouchableOpacity
-                onPress={() => setShowTypographyModal(true)}
-                style={[
-                  styles.icon,
-                  { backgroundColor: theme.colors.glassSurfaceHover, borderRadius: 10 },
-                ]}
-                accessibilityLabel="Reading Typography and Themes"
-              >
-                <Type size={17} color={theme.colors.accent} />
-              </TouchableOpacity>
-            )}
 
             <TouchableOpacity
               onPress={() =>
@@ -332,7 +263,7 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
                   : addBookmark(document.id, currentPage, `Page ${currentPage}`)
               }
               style={styles.icon}
-              accessibilityLabel="Bookmark page"
+              accessibilityLabel="Toggle bookmark on current page"
             >
               <Bookmark
                 size={18}
@@ -344,14 +275,13 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
             <TouchableOpacity
               onPress={() => shareFileNative(document.uri, document.name)}
               style={styles.icon}
-              accessibilityLabel="Open with Google Drive or Share"
+              accessibilityLabel="Open with external app or share"
             >
               <ExternalLink size={17} color={theme.colors.textSecondary} />
             </TouchableOpacity>
           </GlassSurface>
         </View>
       ) : (
-        /* Discreet Floating Mini-Indicator when in Clean Mode */
         <TouchableOpacity
           onPress={toggleControls}
           style={[
@@ -370,8 +300,7 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
         </TouchableOpacity>
       )}
 
-      {/* 3. Floating Bottom Controls (Google PDF Style) - Toggles on tap */}
-      {isControlsVisible && readingMode === 'standard' && !!totalPages && (
+      {isControlsVisible && !!totalPages && (
         <View
           style={[
             styles.floatingControlsWrapper,
@@ -379,7 +308,6 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
           ]}
         >
           <GlassSurface style={styles.controls} borderRadius={18} intensity={70} elevated>
-            {/* Quick Prev Document */}
             {hasPrevDocument && (
               <TouchableOpacity
                 onPress={openPrevDocument}
@@ -390,50 +318,46 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
               </TouchableOpacity>
             )}
 
-            {/* Page Step Left */}
             <TouchableOpacity
               disabled={currentPage <= 1}
               onPress={() => goToPage(currentPage - 1)}
               style={styles.control}
+              accessibilityLabel="Previous page"
             >
               <ChevronLeft size={20} color={currentPage <= 1 ? theme.colors.textMuted : theme.colors.textPrimary} />
             </TouchableOpacity>
 
-            {/* Page Number Indicator */}
             <Text style={[styles.page, { color: theme.colors.textPrimary }]}>
               {currentPage} / {totalPages}
             </Text>
 
-            {/* Page Step Right */}
             <TouchableOpacity
               disabled={currentPage >= totalPages}
               onPress={() => goToPage(currentPage + 1)}
               style={styles.control}
+              accessibilityLabel="Next page"
             >
               <ChevronRight size={20} color={currentPage >= totalPages ? theme.colors.textMuted : theme.colors.textPrimary} />
             </TouchableOpacity>
 
             <View style={[styles.separator, { backgroundColor: theme.colors.divider }]} />
 
-            {/* Deep Zoom Controls */}
             <TouchableOpacity onPress={zoomOut} style={styles.control} accessibilityLabel="Zoom Out">
               <ZoomOut size={17} color={theme.colors.textPrimary} />
             </TouchableOpacity>
 
-            {/* Reset / Scale Badge */}
             <TouchableOpacity onPress={resetZoom} style={styles.zoomBadge} accessibilityLabel="Reset zoom to 100%">
               <Text style={[styles.zoomText, { color: theme.colors.accent }]}>
                 {Math.round(displayScale * 100)}%
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity onPress={zoomIn} style={styles.control} accessibilityLabel="Zoom In (Up to 1000%)">
+            <TouchableOpacity onPress={zoomIn} style={styles.control} accessibilityLabel="Zoom In">
               <ZoomIn size={17} color={theme.colors.textPrimary} />
             </TouchableOpacity>
 
             <View style={[styles.separator, { backgroundColor: theme.colors.divider }]} />
 
-            {/* Continuous Scroll vs Page Snap Mode Toggle */}
             <TouchableOpacity
               onPress={() => setIsPagedMode((prev) => !prev)}
               style={[styles.control, isPagedMode && { backgroundColor: theme.colors.glassSurfaceHover, borderRadius: 8 }]}
@@ -442,7 +366,6 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
               <Layers size={17} color={isPagedMode ? theme.colors.accent : theme.colors.textSecondary} />
             </TouchableOpacity>
 
-            {/* Quick Next Document */}
             {hasNextDocument && (
               <TouchableOpacity
                 onPress={openNextDocument}
@@ -464,23 +387,26 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
         </View>
       )}
 
-      {/* Typography & Theme Customization Modal */}
-      <BookTypographyModal
-        visible={showTypographyModal}
-        settings={bookSettings}
-        onChangeSettings={setBookSettings}
-        onClose={() => setShowTypographyModal(false)}
+      <BookmarksDrawer
+        visible={showBookmarksDrawer}
+        bookmarks={document.bookmarks || []}
+        currentPage={currentPage}
+        onSelectPage={goToPage}
+        onRemoveBookmark={(bmId) => removeBookmark(document.id, bmId)}
+        onClose={() => setShowBookmarksDrawer(false)}
       />
 
       <PasswordPromptModal
         visible={passwordPrompt}
         filename={document.name}
+        externalError={passwordError}
         onUnlock={(value) => {
+          hasAttemptedPasswordRef.current = true;
+          setPasswordError(null);
           setPassword(value);
           setPasswordPrompt(false);
           setLoading(true);
           setError('');
-          return true;
         }}
         onCancel={() => {
           setPasswordPrompt(false);

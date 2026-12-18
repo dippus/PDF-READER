@@ -45,7 +45,7 @@ interface DocumentContextType {
   toggleFavourite: (id: string) => void;
   removeFromRecents: (id: string) => void;
   deleteFromDevice: (id: string) => Promise<boolean>;
-  updateReadingPosition: (id: string, page: number) => void;
+  updateReadingPosition: (id: string, page: number, totalPages?: number) => void;
   addAnnotation: (docId: string, annotation: Annotation) => void;
   removeAnnotation: (docId: string, annotationId: string) => void;
   addBookmark: (docId: string, pageNumber: number, title?: string) => void;
@@ -223,14 +223,26 @@ export const DocumentProvider = ({ children }: { children: ReactNode }) => {
     return true;
   }, [activeDocument]);
 
-  const updateReadingPosition = useCallback((id: string, page: number) => {
+  const updateReadingPosition = useCallback((id: string, page: number, totalPages?: number) => {
     setDocuments((prev) =>
       prev.map((item) =>
-        item.id === id ? { ...item, lastReadPage: page } : item
+        item.id === id
+          ? {
+              ...item,
+              lastReadPage: page,
+              ...(totalPages !== undefined ? { totalPages } : {}),
+            }
+          : item
       )
     );
     setActiveDocument((prev) =>
-      prev && prev.id === id ? { ...prev, lastReadPage: page } : prev
+      prev && prev.id === id
+        ? {
+            ...prev,
+            lastReadPage: page,
+            ...(totalPages !== undefined ? { totalPages } : {}),
+          }
+        : prev
     );
   }, []);
 

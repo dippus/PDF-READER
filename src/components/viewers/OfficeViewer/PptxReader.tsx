@@ -35,6 +35,13 @@ export const PptxReader = ({ document, onBack }: PptxReaderProps) => {
   useEffect(() => {
     let isMounted = true;
     (async () => {
+      if (!/\.(pptx|ppsx)$/i.test(document.name)) {
+        if (isMounted) {
+          setParseError('Legacy presentation formats (.ppt, .odp, .key) require an external presentation app.');
+          setIsLoading(false);
+        }
+        return;
+      }
       setIsLoading(true);
       try {
         const parsedSlides = await parsePptxSlides(document.uri);
@@ -50,7 +57,7 @@ export const PptxReader = ({ document, onBack }: PptxReaderProps) => {
     return () => {
       isMounted = false;
     };
-  }, [document.uri]);
+  }, [document.uri, document.name]);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>

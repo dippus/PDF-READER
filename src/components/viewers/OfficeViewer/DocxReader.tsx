@@ -35,6 +35,13 @@ export const DocxReader = ({ document, onBack }: DocxReaderProps) => {
   useEffect(() => {
     let isMounted = true;
     (async () => {
+      if (!/\.docx$/i.test(document.name)) {
+        if (isMounted) {
+          setParseError('Legacy Word formats (.doc, .rtf, .odt) require an external Word/Office app.');
+          setIsLoading(false);
+        }
+        return;
+      }
       setIsLoading(true);
       try {
         const text = await parseDocxText(document.uri);
@@ -48,7 +55,7 @@ export const DocxReader = ({ document, onBack }: DocxReaderProps) => {
     return () => {
       isMounted = false;
     };
-  }, [document.uri]);
+  }, [document.uri, document.name]);
 
   const paragraphs = extractedText ? extractedText.split('\n\n').filter(Boolean) : [];
 

@@ -15,16 +15,17 @@ import {
   Share2,
   Trash2,
   Lock,
-  Globe,
   Database,
   Key,
   CheckCircle2,
 } from 'lucide-react-native';
 import { useGlassTheme } from '../../context/ThemeContext';
+import { useSecurity } from '../../context/SecurityContext';
 import { GlassSurface } from './GlassSurface';
 import {
   AuditLogEntry,
   AuditCategory,
+  SecurityAuditSummary,
   runLiveSecurityAudit,
   clearAuditLogs,
   exportAuditReport,
@@ -44,13 +45,13 @@ export const SecurityAuditModal = ({
   onClose,
 }: SecurityAuditModalProps) => {
   const { theme, isDark } = useGlassTheme();
+  const { isAppLocked, isBiometricSupported, appLockPin } = useSecurity();
   const [selectedFilter, setSelectedFilter] = useState<'ALL' | AuditCategory>('ALL');
   const [isRunningAudit, setIsRunningAudit] = useState(false);
+  const [summary, setSummary] = useState<SecurityAuditSummary | null>(null);
 
   const categories: { id: 'ALL' | AuditCategory; label: string }[] = [
     { id: 'ALL', label: 'All Logs' },
-    { id: 'NETWORK', label: 'Network' },
-    { id: 'PRIVACY', label: 'Privacy' },
     { id: 'SECURITY', label: 'Security' },
     { id: 'STORAGE', label: 'Storage' },
     { id: 'AUTH', label: 'Auth' },
@@ -65,6 +66,7 @@ export const SecurityAuditModal = ({
     setIsRunningAudit(true);
     try {
       const result = await runLiveSecurityAudit();
+      setSummary(result.summary);
       onLogsUpdated(result.logs);
     } catch (e) {
       console.warn('Audit error:', e);
@@ -81,8 +83,8 @@ export const SecurityAuditModal = ({
         timestamp: new Date().toLocaleTimeString(),
         category: 'SECURITY',
         level: 'INFO',
-        title: 'Audit Logs Reset',
-        details: 'Audit history cleared by user.',
+        title: 'Logs Cleared',
+        details: 'Local security event log history was cleared.',
       },
     ]);
   };
@@ -93,10 +95,6 @@ export const SecurityAuditModal = ({
 
   const getCategoryIcon = (cat: AuditCategory) => {
     switch (cat) {
-      case 'NETWORK':
-        return <Globe size={13} color="#3B82F6" />;
-      case 'PRIVACY':
-        return <ShieldCheck size={13} color="#10B981" />;
       case 'SECURITY':
         return <Key size={13} color="#F59E0B" />;
       case 'STORAGE':
@@ -115,7 +113,7 @@ export const SecurityAuditModal = ({
         return {
           bg: isDark ? 'rgba(16, 185, 129, 0.2)' : 'rgba(16, 185, 129, 0.15)',
           text: '#10B981',
-          label: 'SECURE',
+          label: 'PASS',
         };
       case 'WARNING':
         return {
@@ -132,6 +130,9 @@ export const SecurityAuditModal = ({
     }
   };
 
+  const pinReady = summary ? summary.pinConfigured : !!appLockPin;
+  const bioReady = summary ? summary.biometricHardwareAvailable : isBiometricSupported;
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
@@ -145,7 +146,6 @@ export const SecurityAuditModal = ({
             intensity={65}
             elevated
           >
-            {/* Modal Header */}
             <View style={styles.header}>
               <View style={styles.headerTitleWrap}>
                 <View style={[styles.headerIconCircle, { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
@@ -153,10 +153,10 @@ export const SecurityAuditModal = ({
                 </View>
                 <View>
                   <Text style={[styles.title, { color: theme.colors.textPrimary }]}>
-                    Security & Privacy Audit
+                    Device Security & Logs
                   </Text>
                   <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
-                    Zero Network Leak • Local Sandbox Verified
+                    Local Auth, Keystore & Storage Checks
                   </Text>
                 </View>
               </View>
@@ -166,30 +166,34 @@ export const SecurityAuditModal = ({
               </TouchableOpacity>
             </View>
 
-            {/* Live Metrics Bar */}
             <View style={[styles.metricsBar, { backgroundColor: isDark ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.04)' }]}>
               <View style={styles.metricItem}>
-                <Text style={styles.metricNumber}>0 B/s</Text>
-                <Text style={[styles.metricLabel, { color: theme.colors.textMuted }]}>Net Outflow</Text>
+                <Text style={[styles.metricNumber, { color: isAppLocked ? '#10B981' : theme.colors.textSecondary }]}>
+                  {isAppLocked ? 'ON' : 'OFF'}
+                </Text>
+                <Text style={[styles.metricLabel, { color: theme.colors.textMuted }]}>App Lock</Text>
               </View>
               <View style={styles.metricDivider} />
               <View style={styles.metricItem}>
-                <Text style={styles.metricNumber}>0</Text>
-                <Text style={[styles.metricLabel, { color: theme.colors.textMuted }]}>Trackers</Text>
+                <Text style={[styles.metricNumber, { color: pinReady ? '#10B981' : theme.colors.textSecondary }]}>
+                  {pinReady ? 'Set' : 'None'}
+                </Text>
+                <Text style={[styles.metricLabel, { color: theme.colors.textMuted }]}>PIN</Text>
               </View>
               <View style={styles.metricDivider} />
               <View style={styles.metricItem}>
-                <Text style={[styles.metricNumber, { color: '#10B981' }]}>100%</Text>
-                <Text style={[styles.metricLabel, { color: theme.colors.textMuted }]}>Offline-Only</Text>
+                <Text style={[styles.metricNumber, { color: bioReady ? '#10B981' : theme.colors.textSecondary }]}>
+                  {bioReady ? 'Ready' : 'None'}
+                </Text>
+                <Text style={[styles.metricLabel, { color: theme.colors.textMuted }]}>Biometric</Text>
               </View>
               <View style={styles.metricDivider} />
               <View style={styles.metricItem}>
-                <Text style={[styles.metricNumber, { color: '#3B82F6' }]}>AES-256</Text>
-                <Text style={[styles.metricLabel, { color: theme.colors.textMuted }]}>Keystore</Text>
+                <Text style={[styles.metricNumber, { color: '#3B82F6' }]}>{logs.length}</Text>
+                <Text style={[styles.metricLabel, { color: theme.colors.textMuted }]}>Events</Text>
               </View>
             </View>
 
-            {/* Filter Chips */}
             <View style={styles.filtersScroll}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterList}>
                 {categories.map((c) => {
@@ -220,12 +224,11 @@ export const SecurityAuditModal = ({
               </ScrollView>
             </View>
 
-            {/* Scrollable Audit Logs */}
             <ScrollView style={styles.logsList} showsVerticalScrollIndicator={false}>
               {filteredLogs.length === 0 ? (
                 <View style={styles.emptyWrap}>
                   <Text style={[styles.emptyText, { color: theme.colors.textMuted }]}>
-                    No logs match the selected filter.
+                    No security events recorded yet. Tap Run Device Check below.
                   </Text>
                 </View>
               ) : (
@@ -272,7 +275,6 @@ export const SecurityAuditModal = ({
               )}
             </ScrollView>
 
-            {/* Action Buttons Toolbar */}
             <View style={styles.actionsBar}>
               <TouchableOpacity
                 onPress={handleRunAudit}
@@ -285,7 +287,7 @@ export const SecurityAuditModal = ({
                   <RefreshCw size={15} color="#FFFFFF" />
                 )}
                 <Text style={styles.primaryActionBtnText}>
-                  {isRunningAudit ? 'Running Audit…' : 'Run Live Audit'}
+                  {isRunningAudit ? 'Checking…' : 'Run Device Check'}
                 </Text>
               </TouchableOpacity>
 
@@ -295,7 +297,7 @@ export const SecurityAuditModal = ({
                   styles.iconActionBtn,
                   { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)' },
                 ]}
-                accessibilityLabel="Share Audit Log"
+                accessibilityLabel="Share Security Log"
               >
                 <Share2 size={16} color={theme.colors.textPrimary} />
               </TouchableOpacity>
@@ -306,7 +308,7 @@ export const SecurityAuditModal = ({
                   styles.iconActionBtn,
                   { backgroundColor: isDark ? 'rgba(239, 68, 68, 0.15)' : 'rgba(239, 68, 68, 0.1)' },
                 ]}
-                accessibilityLabel="Clear Audit Log"
+                accessibilityLabel="Clear Security Log"
               >
                 <Trash2 size={16} color="#EF4444" />
               </TouchableOpacity>
@@ -380,7 +382,6 @@ const styles = StyleSheet.create({
   metricNumber: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#10B981',
   },
   metricLabel: {
     fontSize: 10,
@@ -416,6 +417,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 13,
+    textAlign: 'center',
   },
   logCard: {
     padding: 12,

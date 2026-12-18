@@ -7,34 +7,33 @@ import { GlassSurface } from '../../common/GlassSurface';
 interface PasswordPromptModalProps {
   visible: boolean;
   filename: string;
-  onUnlock: (password: string) => boolean;
+  externalError?: string | null;
+  onUnlock: (password: string) => void;
   onCancel: () => void;
 }
 
 export const PasswordPromptModal = ({
   visible,
   filename,
+  externalError,
   onUnlock,
   onCancel,
 }: PasswordPromptModalProps) => {
   const { theme } = useGlassTheme();
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const errorMsg = localError ?? externalError ?? null;
 
   const handleUnlock = () => {
-    setErrorMsg(null);
+    setLocalError(null);
     if (!password.trim()) {
-      setErrorMsg('Please enter a password');
+      setLocalError('Please enter a password');
       return;
     }
-    const success = onUnlock(password);
-    if (!success) {
-      setErrorMsg('Incorrect password. Please try again.');
-    } else {
-      setPassword('');
-      setErrorMsg(null);
-    }
+    const submitted = password;
+    setPassword('');
+    onUnlock(submitted);
   };
 
   return (
@@ -83,7 +82,7 @@ export const PasswordPromptModal = ({
                 value={password}
                 onChangeText={(t) => {
                   setPassword(t);
-                  if (errorMsg) setErrorMsg(null);
+                  if (localError) setLocalError(null);
                 }}
                 placeholder="Enter document password"
                 placeholderTextColor={theme.colors.textMuted}
