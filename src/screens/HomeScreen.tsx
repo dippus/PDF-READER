@@ -119,6 +119,7 @@ export const HomeScreen = () => {
     { type: 'epub', label: 'eBook' },
     { type: 'docx', label: 'Word' },
     { type: 'xlsx', label: 'Excel' },
+    { type: 'csv', label: 'CSV' },
     { type: 'pptx', label: 'PowerPoint' },
     { type: 'txt', label: 'Text' },
     { type: 'md', label: 'Markdown' },

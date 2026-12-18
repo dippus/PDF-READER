@@ -454,32 +454,6 @@ export const openDocumentInExternalApp = async (uri: string, filename: string): 
   return shareFileNative(uri, filename);
 };
 
-/**
- * Parse CSV or TSV text into 2D table grid cells
- */
-export const parseCsvContent = (csvText: string): string[][] => {
-  if (!csvText) return [];
-  const lines = csvText.split(/\r?\n/).filter((line) => line.trim().length > 0);
-  return lines.map((line) => {
-    const cells: string[] = [];
-    let current = '';
-    let insideQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const char = line[i];
-      if (char === '"') {
-        insideQuotes = !insideQuotes;
-      } else if ((char === ',' || char === '\t') && !insideQuotes) {
-        cells.push(current.trim());
-        current = '';
-      } else {
-        current += char;
-      }
-    }
-    cells.push(current.trim());
-    return cells;
-  });
-};
-
 export const shareFileNative = async (uri: string, filename: string): Promise<boolean> => {
   try {
     const isAvailable = await Sharing.isAvailableAsync();
@@ -528,16 +502,24 @@ const escapeHtml = (value: string): string =>
 export const printDocumentNative = async (uri: string, filename: string): Promise<boolean> => {
   try {
     const docType = getFormatFromFilename(filename);
-    if (docType === 'pdf' && (uri.startsWith('http') || uri.startsWith('file://') || uri.startsWith('content://'))) {
-      await Print.printAsync({ uri });
-      return true;
+    if (docType === 'pdf') {
+      if (uri.startsWith('http') || uri.startsWith('file://')) {
+        await Print.printAsync({ uri });
+        return true;
+      }
+      if (uri.startsWith('content://') && FileSystem.cacheDirectory) {
+        const tempUri = `${FileSystem.cacheDirectory}print_${Date.now()}.pdf`;
+        await FileSystem.copyAsync({ from: uri, to: tempUri });
+        await Print.printAsync({ uri: tempUri });
+        return true;
+      }
     }
 
     if (docType === 'txt' || docType === 'md' || docType === 'csv') {
       const content = await readDocumentTextContent(uri);
       if (content !== null) {
         await Print.printAsync({
-          html: `<html><body style="font-family:monospace;white-space:pre-wrap;padding:24px;"><h2>${escapeHtml(filename)}</h2><pre style="white-space:pre-wrap;font-size:12px;">${escapeHtml(content)}</pre></body></html>`,
+          html: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head><body style="font-family:monospace;white-space:pre-wrap;padding:24px;"><h2>${escapeHtml(filename)}</h2><pre style="white-space:pre-wrap;font-size:12px;">${escapeHtml(content)}</pre></body></html>`,
         });
         return true;
       }

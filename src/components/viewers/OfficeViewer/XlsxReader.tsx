@@ -15,7 +15,7 @@ interface XlsxReaderProps {
 }
 
 export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
-  const { theme } = useGlassTheme();
+  const { theme, isDark } = useGlassTheme();
   const insets = useSafeAreaInsets();
   const {
     openNextDocument,
@@ -136,7 +136,12 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
       </GlassSurface>
 
       {/* Sheet Tabs */}
-      <View style={styles.sheetTabs}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.sheetTabs}
+        style={styles.sheetTabsBar}
+      >
         {sheets.map((s) => (
           <TouchableOpacity
             key={s}
@@ -160,7 +165,7 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
             </Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </ScrollView>
 
       {/* Spreadsheet Grid View */}
       {isLoading ? (
@@ -175,24 +180,46 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
           <FlatList
             data={gridData}
             keyExtractor={(_, idx) => String(idx)}
-            contentContainerStyle={styles.gridContainer}
+            contentContainerStyle={[
+              styles.gridContainer,
+              {
+                backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+                paddingBottom: Math.max(16, insets.bottom + 8),
+              },
+            ]}
+            stickyHeaderIndices={[0]}
             initialNumToRender={25}
             maxToRenderPerBatch={25}
             windowSize={7}
             renderItem={({ item: row, index: rIdx }) => {
               const isHeader = rIdx === 0;
-              const isTotal = rIdx === gridData.length - 1 && gridData.length > 3;
+              const rowBg = isHeader
+                ? isDark ? '#1E293B' : '#F1F5F9'
+                : isDark ? '#0F172A' : '#FFFFFF';
+              const borderCol = isDark ? '#334155' : '#E2E8F0';
+              const textCol = isHeader
+                ? isDark ? '#F8FAFC' : '#0F172A'
+                : isDark ? '#E2E8F0' : '#1E293B';
 
               return (
                 <View
                   style={[
                     styles.gridRow,
-                    isHeader && styles.headerRow,
-                    isTotal && styles.totalRow,
+                    { backgroundColor: rowBg, borderBottomColor: borderCol },
                   ]}
                 >
-                  <View style={styles.indexCell}>
-                    <Text style={styles.indexText}>{isHeader ? '#' : rIdx}</Text>
+                  <View
+                    style={[
+                      styles.indexCell,
+                      {
+                        backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+                        borderRightColor: borderCol,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.indexText, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+                      {isHeader ? '#' : rIdx}
+                    </Text>
                   </View>
 
                   {row.map((cell, cIdx) => (
@@ -200,7 +227,7 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
                       key={cIdx}
                       style={[
                         styles.cell,
-                        isHeader && styles.headerCell,
+                        { borderRightColor: borderCol },
                         { width: Math.round(120 * cellScale) },
                         cIdx === 0 && { width: Math.round(140 * cellScale) },
                       ]}
@@ -209,8 +236,7 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
                         style={[
                           styles.cellText,
                           isHeader && styles.headerCellText,
-                          isTotal && { fontWeight: '700' },
-                          { fontSize: Math.round(13 * cellScale) },
+                          { color: textCol, fontSize: Math.round(13 * cellScale) },
                         ]}
                         selectable
                       >
@@ -317,9 +343,12 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: 14,
   },
+  sheetTabsBar: {
+    flexGrow: 0,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+  },
   sheetTabs: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.05)',
     paddingHorizontal: 12,
   },
   tabBtn: {

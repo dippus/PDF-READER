@@ -147,7 +147,7 @@ export const DocxReader = ({ document, onBack }: DocxReaderProps) => {
           <View style={styles.docPage}>
             <View style={styles.docHeaderBadge}>
               <FileText size={16} color="#2563EB" />
-              <Text style={styles.docHeaderText}>MICROSOFT WORD COMPATIBLE ENGINE</Text>
+              <Text style={styles.docHeaderText}>WORD DOCUMENT (.DOCX)</Text>
             </View>
 
             <Text style={styles.heading1}>{cleanDocTitle}</Text>

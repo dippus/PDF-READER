@@ -25,6 +25,14 @@ function getFileCategory(filename: string): { label: string; color: string } {
   return { label: 'Universal Document', color: '#3B82F6' };
 }
 
+const BINARY_EXTENSIONS = [
+  '.iso', '.img', '.vdi', '.vmdk', '.vhdx', '.dll', '.sys',
+  '.onnx', '.pt', '.pth', '.safetensors', '.dcm', '.h5', '.hdf5',
+  '.ttf', '.otf', '.woff', '.woff2', '.p12', '.pfx', '.dwg', '.fbx',
+  '.stl', '.step', '.shp', '.sav', '.dta', '.rds', '.fits', '.pst',
+];
+const MAX_FALLBACK_TEXT_BYTES = 2 * 1024 * 1024;
+
 interface FallbackViewerProps {
   document: DocumentRecord;
   onBack: () => void;
@@ -51,13 +59,22 @@ export const FallbackViewer = ({ document, onBack }: FallbackViewerProps) => {
   useEffect(() => {
     let isMounted = true;
     (async () => {
+      const lower = document.name.toLowerCase();
+      const isBinary = BINARY_EXTENSIONS.some((ext) => lower.endsWith(ext));
+      if (isBinary || document.sizeBytes > MAX_FALLBACK_TEXT_BYTES) {
+        if (isMounted) {
+          setExtractedText(null);
+          setIsLoading(false);
+        }
+        return;
+      }
       setIsLoading(true);
       try {
         const text = await readDocumentTextContent(document.uri);
         if (isMounted && text && text.trim().length > 0) {
           const printable = text.replace(/[^\x20-\x7E\n\r\t]/g, ' ').replace(/\s+/g, ' ').trim();
           if (printable.length > 15) {
-            setExtractedText(printable);
+            setExtractedText(printable.slice(0, 50000));
           }
         }
       } catch {
@@ -69,7 +86,7 @@ export const FallbackViewer = ({ document, onBack }: FallbackViewerProps) => {
     return () => {
       isMounted = false;
     };
-  }, [document.uri]);
+  }, [document.uri, document.name, document.sizeBytes]);
 
   const handleOpenWith = async () => {
     await shareFileNative(document.uri, document.name);
@@ -229,8 +246,8 @@ export const FallbackViewer = ({ document, onBack }: FallbackViewerProps) => {
               </View>
 
               <View style={styles.detailRow}>
-                <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>Security Status</Text>
-                <Text style={[styles.detailValue, { color: theme.colors.success }]}>Verified Local Document</Text>
+                <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>Source</Text>
+                <Text style={[styles.detailValue, { color: theme.colors.textPrimary }]}>Local File</Text>
               </View>
             </View>
           )}

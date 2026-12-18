@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Platform, View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { ChevronLeft, Share2, Printer, Copy, Check, SkipBack, SkipForward, ZoomIn, ZoomOut, ExternalLink } from 'lucide-react-native';
 import { DocumentRecord } from '../../../types/document';
 import { useGlassTheme } from '../../../context/ThemeContext';
@@ -34,8 +34,10 @@ export const TextViewer = ({ document, onBack }: TextViewerProps) => {
   const [readFailed, setReadFailed] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [fontSize, setFontSize] = useState<number>(14);
+  const [charLimit, setCharLimit] = useState<number>(200000);
 
   const isMarkdown = document.type === 'md';
+  const isJson = /\.json$/i.test(document.name);
 
   useEffect(() => {
     let isMounted = true;
@@ -58,7 +60,20 @@ export const TextViewer = ({ document, onBack }: TextViewerProps) => {
     };
   }, [document.uri]);
 
-  const activeText = fileContent ?? '';
+  const activeText = useMemo(() => {
+    if (fileContent === null) return '';
+    if (isJson) {
+      try {
+        return JSON.stringify(JSON.parse(fileContent), null, 2);
+      } catch {
+        return fileContent;
+      }
+    }
+    return fileContent;
+  }, [fileContent, isJson]);
+
+  const isTruncated = activeText.length > charLimit;
+  const displayedText = isTruncated ? activeText.slice(0, charLimit) : activeText;
   const lineCount = activeText ? activeText.split('\n').length : 0;
   const wordCount = activeText ? activeText.split(/\s+/).filter(Boolean).length : 0;
 
@@ -178,7 +193,7 @@ export const TextViewer = ({ document, onBack }: TextViewerProps) => {
           </TouchableOpacity>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={true}>
+        <ScrollView contentContainerStyle={[styles.scrollBody, { paddingBottom: Math.max(24, insets.bottom + 12) }]} showsVerticalScrollIndicator={true}>
           <View style={styles.textCanvas}>
             <Text
               style={[
@@ -188,8 +203,18 @@ export const TextViewer = ({ document, onBack }: TextViewerProps) => {
               ]}
               selectable
             >
-              {activeText.length > 0 ? activeText : '(This file is empty)'}
+              {displayedText.length > 0 ? displayedText : '(This file is empty)'}
             </Text>
+            {isTruncated && (
+              <TouchableOpacity
+                onPress={() => setCharLimit((prev) => prev + 200000)}
+                style={[styles.loadMoreBtn, { backgroundColor: theme.colors.accent }]}
+              >
+                <Text style={styles.loadMoreText}>
+                  Showing first {displayedText.length.toLocaleString()} of {activeText.length.toLocaleString()} chars — Load More
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         </ScrollView>
       )}
@@ -298,9 +323,21 @@ const styles = StyleSheet.create({
     fontFamily: 'System',
   },
   monospaceFont: {
-    fontFamily: 'Courier',
+    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
     fontSize: 13,
     lineHeight: 20,
     color: '#111827',
+  },
+  loadMoreBtn: {
+    marginTop: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  loadMoreText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

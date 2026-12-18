@@ -52,7 +52,6 @@ interface DocumentContextType {
   removeBookmark: (docId: string, bookmarkId: string) => void;
   importDocument: () => Promise<DocumentRecord | null>;
   clearAllDocuments: () => Promise<void>;
-  resetToSampleCorpus: () => Promise<void>;
   
   // Bulk Actions
   bulkDelete: () => Promise<void>;
@@ -339,11 +338,6 @@ export const DocumentProvider = ({ children }: { children: ReactNode }) => {
     await saveDocumentsToStorage([]);
   }, []);
 
-  const resetToSampleCorpus = useCallback(async () => {
-    setDocuments([]);
-    await saveDocumentsToStorage([]);
-  }, []);
-
   const toggleSelection = useCallback((id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
@@ -437,7 +431,6 @@ export const DocumentProvider = ({ children }: { children: ReactNode }) => {
         removeBookmark,
         importDocument,
         clearAllDocuments,
-        resetToSampleCorpus,
         bulkDelete,
         bulkShare,
         isScanning,

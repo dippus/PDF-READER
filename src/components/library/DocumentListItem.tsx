@@ -14,6 +14,12 @@ import { useGlassTheme } from '../../context/ThemeContext';
 import { FORMAT_REGISTRY } from '../../constants/formats';
 import { GlassSurface } from '../common/GlassSurface';
 
+const formatSize = (bytes: number): string => {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
 const getParentFolder = (uri: string): string => {
   try {
     const decoded = decodeURIComponent(uri);
@@ -122,7 +128,7 @@ export const DocumentListItem = ({
 
           <View style={styles.metaRow}>
             <Text style={[styles.metaText, { color: theme.colors.textSecondary }]}>
-              {(document.sizeBytes / 1024).toFixed(1)} KB
+              {formatSize(document.sizeBytes)}
             </Text>
             <Text style={[styles.dot, { color: theme.colors.textMuted }]}>•</Text>
             <Text style={[styles.metaText, { color: theme.colors.textSecondary }]}>

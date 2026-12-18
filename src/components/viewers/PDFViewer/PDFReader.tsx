@@ -1,5 +1,15 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Linking,
+  Modal,
+  Platform,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import Pdf, { PdfRef } from 'react-native-pdf';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -58,6 +68,8 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
   const [isPagedMode, setIsPagedMode] = useState(false);
   const [isControlsVisible, setIsControlsVisible] = useState(true);
   const [showBookmarksDrawer, setShowBookmarksDrawer] = useState(false);
+  const [showPageJumpModal, setShowPageJumpModal] = useState(false);
+  const [pageJumpInput, setPageJumpInput] = useState('');
 
   const bookmark = useMemo(
     () => document.bookmarks?.find((item) => item.pageNumber === currentPage),
@@ -142,7 +154,11 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
           enableDoubleTapZoom={true}
           enablePaging={isPagedMode}
           fitPolicy={0}
-          onScaleChanged={(s) => setDisplayScale(s)}
+          onScaleChanged={(s) => {
+            if (Math.abs(s - displayScale) > 0.01) {
+              setDisplayScale(s);
+            }
+          }}
           password={password}
           onPageSingleTap={toggleControls}
           onLoadComplete={(pages) => {
@@ -218,24 +234,6 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
                 {totalPages ? `Page ${currentPage} of ${totalPages}` : 'PDF'}
               </Text>
             </View>
-
-            <TouchableOpacity
-              onPress={openPrevDocument}
-              disabled={!hasPrevDocument}
-              style={[styles.icon, !hasPrevDocument && { opacity: 0.3 }]}
-              accessibilityLabel="Previous Document"
-            >
-              <SkipBack size={17} color={theme.colors.textPrimary} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={openNextDocument}
-              disabled={!hasNextDocument}
-              style={[styles.icon, !hasNextDocument && { opacity: 0.3 }]}
-              accessibilityLabel="Next Document"
-            >
-              <SkipForward size={17} color={theme.colors.textPrimary} />
-            </TouchableOpacity>
 
             <TouchableOpacity
               onPress={toggleControls}
@@ -327,9 +325,17 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
               <ChevronLeft size={20} color={currentPage <= 1 ? theme.colors.textMuted : theme.colors.textPrimary} />
             </TouchableOpacity>
 
-            <Text style={[styles.page, { color: theme.colors.textPrimary }]}>
-              {currentPage} / {totalPages}
-            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                setPageJumpInput(String(currentPage));
+                setShowPageJumpModal(true);
+              }}
+              accessibilityLabel="Jump to page number"
+            >
+              <Text style={[styles.page, { color: theme.colors.textPrimary }]}>
+                {currentPage} / {totalPages}
+              </Text>
+            </TouchableOpacity>
 
             <TouchableOpacity
               disabled={currentPage >= totalPages}
@@ -395,6 +401,61 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
         onRemoveBookmark={(bmId) => removeBookmark(document.id, bmId)}
         onClose={() => setShowBookmarksDrawer(false)}
       />
+
+      <Modal
+        visible={showPageJumpModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPageJumpModal(false)}
+      >
+        <View style={styles.jumpBackdrop}>
+          <GlassSurface
+            borderRadius={18}
+            style={styles.jumpCard}
+            intensity={70}
+            elevated
+          >
+            <Text style={[styles.jumpTitle, { color: theme.colors.textPrimary }]}>
+              Go to Page (1 - {totalPages || 1})
+            </Text>
+            <TextInput
+              value={pageJumpInput}
+              onChangeText={(t) => setPageJumpInput(t.replace(/\D/g, ''))}
+              keyboardType="number-pad"
+              placeholder={`1 - ${totalPages || 1}`}
+              placeholderTextColor={theme.colors.textMuted}
+              autoFocus
+              style={[
+                styles.jumpInput,
+                {
+                  color: theme.colors.textPrimary,
+                  borderColor: theme.colors.glassBorder,
+                },
+              ]}
+            />
+            <View style={styles.jumpActions}>
+              <TouchableOpacity
+                onPress={() => setShowPageJumpModal(false)}
+                style={[styles.jumpBtn, { borderColor: theme.colors.glassBorder, borderWidth: 1 }]}
+              >
+                <Text style={{ color: theme.colors.textPrimary, fontWeight: '600' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  const target = parseInt(pageJumpInput, 10);
+                  if (Number.isFinite(target) && target >= 1 && target <= (totalPages || 1)) {
+                    goToPage(target);
+                  }
+                  setShowPageJumpModal(false);
+                }}
+                style={[styles.jumpBtn, { backgroundColor: theme.colors.accent }]}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Go</Text>
+              </TouchableOpacity>
+            </View>
+          </GlassSurface>
+        </View>
+      </Modal>
 
       <PasswordPromptModal
         visible={passwordPrompt}
@@ -548,5 +609,39 @@ const styles = StyleSheet.create({
   },
   back: {
     padding: 12,
+  },
+  jumpBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  jumpCard: {
+    width: '100%',
+    maxWidth: 300,
+    padding: 20,
+    gap: 12,
+  },
+  jumpTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  jumpInput: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+  },
+  jumpActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  jumpBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
   },
 });

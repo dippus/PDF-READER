@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Files, Clock, Plus, Star, Settings } from 'lucide-react-native';
 import { useGlassTheme } from '../../context/ThemeContext';
 import { GlassSurface } from './GlassSurface';
@@ -19,6 +20,7 @@ export const GlassTabBar = ({
   onAddPress,
 }: GlassTabBarProps) => {
   const { theme, isDark } = useGlassTheme();
+  const insets = useSafeAreaInsets();
 
   const tabs: {
     id: TabId;
@@ -61,7 +63,7 @@ export const GlassTabBar = ({
   ];
 
   return (
-    <View style={styles.outerContainer}>
+    <View style={[styles.outerContainer, { bottom: Math.max(12, insets.bottom + 8) }]}>
       <GlassSurface
         borderRadius={28}
         borderWidth={1}

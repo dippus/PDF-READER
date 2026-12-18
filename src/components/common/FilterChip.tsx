@@ -82,6 +82,7 @@ const styles = StyleSheet.create({
   dot: {
     width: 7,
     height: 7,
+    borderRadius: 4,
   },
   text: {
     fontSize: 13,

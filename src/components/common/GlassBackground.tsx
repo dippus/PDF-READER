@@ -1,5 +1,5 @@
 import React, { ReactNode } from 'react';
-import { View, StyleSheet, Dimensions } from 'react-native';
+import { View, StyleSheet, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useGlassTheme } from '../../context/ThemeContext';
 
@@ -7,15 +7,28 @@ interface GlassBackgroundProps {
   children: ReactNode;
 }
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-
 export const GlassBackground = ({ children }: GlassBackgroundProps) => {
   const { theme, isDark } = useGlassTheme();
+  const { width, height } = useWindowDimensions();
+
+  const orbSize = width * 1.05;
+  const smallOrbSize = width * 0.85;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      {/* Ambient Glow Orb 1 - Top Right (Electric Azure & Cyan) */}
-      <View style={[styles.orb, styles.orbTopRight]} pointerEvents="none">
+      <View
+        style={[
+          styles.orb,
+          {
+            width: orbSize,
+            height: orbSize,
+            borderRadius: orbSize / 2,
+            top: -width * 0.28,
+            right: -width * 0.28,
+          },
+        ]}
+        pointerEvents="none"
+      >
         <LinearGradient
           colors={
             isDark
@@ -28,8 +41,19 @@ export const GlassBackground = ({ children }: GlassBackgroundProps) => {
         />
       </View>
 
-      {/* Ambient Glow Orb 2 - Center Left (Vibrant Violet & Fuchsia) */}
-      <View style={[styles.orb, styles.orbCenterLeft]} pointerEvents="none">
+      <View
+        style={[
+          styles.orb,
+          {
+            width: orbSize,
+            height: orbSize,
+            borderRadius: orbSize / 2,
+            top: height * 0.28,
+            left: -width * 0.35,
+          },
+        ]}
+        pointerEvents="none"
+      >
         <LinearGradient
           colors={
             isDark
@@ -42,8 +66,19 @@ export const GlassBackground = ({ children }: GlassBackgroundProps) => {
         />
       </View>
 
-      {/* Ambient Glow Orb 3 - Bottom Right (Emerald Mint & Neon Aqua) */}
-      <View style={[styles.orb, styles.orbBottomRight]} pointerEvents="none">
+      <View
+        style={[
+          styles.orb,
+          {
+            width: orbSize,
+            height: orbSize,
+            borderRadius: orbSize / 2,
+            bottom: -width * 0.22,
+            right: -width * 0.22,
+          },
+        ]}
+        pointerEvents="none"
+      >
         <LinearGradient
           colors={
             isDark
@@ -56,8 +91,19 @@ export const GlassBackground = ({ children }: GlassBackgroundProps) => {
         />
       </View>
 
-      {/* Ambient Glow Orb 4 - Subtle Warm Accent (Sunset Amber) */}
-      <View style={[styles.orb, styles.orbCenterRight]} pointerEvents="none">
+      <View
+        style={[
+          styles.orb,
+          {
+            width: smallOrbSize,
+            height: smallOrbSize,
+            borderRadius: smallOrbSize / 2,
+            top: height * 0.50,
+            right: -width * 0.40,
+          },
+        ]}
+        pointerEvents="none"
+      >
         <LinearGradient
           colors={
             isDark
@@ -70,7 +116,6 @@ export const GlassBackground = ({ children }: GlassBackgroundProps) => {
         />
       </View>
 
-      {/* Foreground Application Content */}
       {children}
     </View>
   );
@@ -83,29 +128,7 @@ const styles = StyleSheet.create({
   },
   orb: {
     position: 'absolute',
-    width: SCREEN_WIDTH * 1.05,
-    height: SCREEN_WIDTH * 1.05,
-    borderRadius: (SCREEN_WIDTH * 1.05) / 2,
     overflow: 'hidden',
-  },
-  orbTopRight: {
-    top: -SCREEN_WIDTH * 0.28,
-    right: -SCREEN_WIDTH * 0.28,
-  },
-  orbCenterLeft: {
-    top: SCREEN_HEIGHT * 0.28,
-    left: -SCREEN_WIDTH * 0.35,
-  },
-  orbBottomRight: {
-    bottom: -SCREEN_WIDTH * 0.22,
-    right: -SCREEN_WIDTH * 0.22,
-  },
-  orbCenterRight: {
-    top: SCREEN_HEIGHT * 0.50,
-    right: -SCREEN_WIDTH * 0.40,
-    width: SCREEN_WIDTH * 0.85,
-    height: SCREEN_WIDTH * 0.85,
-    borderRadius: (SCREEN_WIDTH * 0.85) / 2,
   },
   gradientOrb: {
     width: '100%',

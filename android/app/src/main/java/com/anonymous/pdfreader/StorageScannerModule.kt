@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import com.facebook.react.bridge.Arguments
@@ -91,13 +93,15 @@ class StorageScannerModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun copyToClipboard(text: String, promise: Promise) {
-        try {
-            val clipboard = reactContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val clip = ClipData.newPlainText("Document Text", text)
-            clipboard.setPrimaryClip(clip)
-            promise.resolve(true)
-        } catch (e: Exception) {
-            promise.reject("CLIPBOARD_ERROR", e.message, e)
+        Handler(Looper.getMainLooper()).post {
+            try {
+                val clipboard = reactContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val clip = ClipData.newPlainText("Document Text", text)
+                clipboard.setPrimaryClip(clip)
+                promise.resolve(true)
+            } catch (e: Exception) {
+                promise.reject("CLIPBOARD_ERROR", e.message, e)
+            }
         }
     }
 
@@ -151,13 +155,39 @@ class StorageScannerModule(private val reactContext: ReactApplicationContext) :
     fun readFileText(uriString: String, promise: Promise) {
         Thread {
             try {
+                val maxBytes = 5L * 1024L * 1024L
                 val cleanPath = if (uriString.startsWith("file://")) uriString.substring(7) else uriString
                 val text: String = if (cleanPath.startsWith("/") && File(cleanPath).exists()) {
-                    File(cleanPath).readText(Charsets.UTF_8)
+                    val f = File(cleanPath)
+                    if (f.length() > maxBytes) {
+                        promise.reject("FILE_TOO_LARGE", "This text file is over 5 MB.")
+                        return@Thread
+                    }
+                    f.readText(Charsets.UTF_8)
                 } else {
                     val uri = Uri.parse(uriString)
-                    reactContext.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                        ?: throw Exception("Could not open input stream for $uriString")
+                    reactContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                        if (afd.length > maxBytes) {
+                            promise.reject("FILE_TOO_LARGE", "This text file is over 5 MB.")
+                            return@Thread
+                        }
+                    }
+                    reactContext.contentResolver.openInputStream(uri)?.use { input ->
+                        val buffer = ByteArray(16384)
+                        val out = java.io.ByteArrayOutputStream()
+                        var totalRead = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            totalRead += read
+                            if (totalRead > maxBytes) {
+                                promise.reject("FILE_TOO_LARGE", "This text file is over 5 MB.")
+                                return@Thread
+                            }
+                            out.write(buffer, 0, read)
+                        }
+                        out.toString(Charsets.UTF_8.name())
+                    } ?: throw Exception("Could not open input stream for $uriString")
                 }
                 promise.resolve(text)
             } catch (e: Exception) {

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { ChevronLeft, ChevronRight, Share2, BookOpen, Minus, Plus, SkipBack, SkipForward } from 'lucide-react-native';
 import { DocumentRecord } from '../../../types/document';
@@ -18,6 +18,7 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
   const { theme } = useGlassTheme();
   const insets = useSafeAreaInsets();
   const {
+    updateReadingPosition,
     openNextDocument,
     openPrevDocument,
     hasNextDocument,
@@ -26,7 +27,9 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
     totalDocumentsCount,
   } = useDocuments();
   const isSupportedEpub = /\.epub$/i.test(document.name);
-  const [chapter, setChapter] = useState(1);
+  const initialChapter = Math.max(1, document.lastReadPage || 1);
+  const initialChapterRef = useRef(initialChapter);
+  const [chapter, setChapter] = useState(initialChapter);
   const [fontSize, setFontSize] = useState(16);
   const [chapters, setChapters] = useState<string[]>([]);
   const [loading, setLoading] = useState(isSupportedEpub);
@@ -44,7 +47,9 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
       .then((result) => {
         if (mounted) {
           setChapters(result);
-          setChapter(1);
+          const restored = Math.max(1, Math.min(result.length, initialChapterRef.current));
+          setChapter(restored);
+          updateReadingPosition(document.id, restored, result.length);
         }
       })
       .catch((cause) => {
@@ -56,7 +61,14 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
     return () => {
       mounted = false;
     };
-  }, [document.uri, isSupportedEpub]);
+  }, [document.uri, document.id, isSupportedEpub, updateReadingPosition]);
+
+  const goToChapter = (next: number) => {
+    if (totalChapters <= 0) return;
+    const clamped = Math.max(1, Math.min(totalChapters, next));
+    setChapter(clamped);
+    updateReadingPosition(document.id, clamped, totalChapters);
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -143,10 +155,10 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
       </ScrollView>}
 
       {/* Chapter Navigation Footer */}
-      <View style={styles.bottomBarContainer}>
+      <View style={[styles.bottomBarContainer, { bottom: Math.max(16, insets.bottom + 8) }]}>
         <GlassSurface borderRadius={theme.radius.xl} style={styles.bottomBar} intensity={55} elevated>
           <TouchableOpacity
-            onPress={() => setChapter((c) => Math.max(1, c - 1))}
+            onPress={() => goToChapter(chapter - 1)}
             disabled={chapter <= 1}
             style={[styles.navBtn, chapter <= 1 && { opacity: 0.4 }]}
           >
@@ -159,7 +171,7 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
           </Text>
 
           <TouchableOpacity
-            onPress={() => setChapter((c) => Math.min(totalChapters, c + 1))}
+            onPress={() => goToChapter(chapter + 1)}
             disabled={chapter >= totalChapters}
             style={[styles.navBtn, chapter >= totalChapters && { opacity: 0.4 }]}
           >

@@ -25,6 +25,7 @@ export const DocumentViewerScreen = ({
       case 'docx':
         return <DocxReader key={document.id} document={document} onBack={onBack} />;
       case 'xlsx':
+      case 'csv':
         return <XlsxReader key={document.id} document={document} onBack={onBack} />;
       case 'pptx':
         return <PptxReader key={document.id} document={document} onBack={onBack} />;
@@ -32,7 +33,6 @@ export const DocumentViewerScreen = ({
         return <EpubReader key={document.id} document={document} onBack={onBack} />;
       case 'txt':
       case 'md':
-      case 'csv':
         return <TextViewer key={document.id} document={document} onBack={onBack} />;
       default:
         return <FallbackViewer key={document.id} document={document} onBack={onBack} />;
