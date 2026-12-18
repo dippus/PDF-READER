@@ -53,7 +53,8 @@ android/app/*.iml
 
 # IDE & Editor settings
 .idea/
-.agents/rules/
+.agents/
+AGENTS.md
 
 # Backup & temporary files
 *.bak
