@@ -1,9 +1,9 @@
 import React from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView } from 'react-native';
-import { FileText, X, HardDrive, Calendar, Layers, ShieldCheck, Bookmark, Edit3 } from 'lucide-react-native';
+import { FileText, X, HardDrive, Calendar, Layers, ShieldCheck, Bookmark } from 'lucide-react-native';
 import { DocumentRecord } from '../../types/document';
 import { useGlassTheme } from '../../context/ThemeContext';
-import { FORMAT_REGISTRY } from '../../constants/formats';
+import { FORMAT_REGISTRY, formatFileSize } from '../../constants/formats';
 import { GlassSurface } from './GlassSurface';
 import { BlurView } from 'expo-blur';
 
@@ -107,7 +107,7 @@ export const DetailsModal = ({
             <DetailRow
               icon={<Layers size={16} color={theme.colors.accent} />}
               label="File Size"
-              value={`${(document.sizeBytes / 1024).toFixed(1)} KB (${document.sizeBytes.toLocaleString()} bytes)`}
+              value={`${formatFileSize(document.sizeBytes)} (${document.sizeBytes.toLocaleString()} bytes)`}
             />
 
             <DetailRow
@@ -120,7 +120,7 @@ export const DetailsModal = ({
               <DetailRow
                 icon={<Layers size={16} color={theme.colors.accent} />}
                 label="Pages / Progress"
-                value={`Page ${document.lastReadPage || 1} of ${document.totalPages}`}
+                value={`${document.type === 'epub' ? 'Chapter' : 'Page'} ${document.lastReadPage || 1} of ${document.totalPages}`}
               />
             )}
 
@@ -134,12 +134,6 @@ export const DetailsModal = ({
               icon={<Bookmark size={16} color={theme.colors.accent} />}
               label="Bookmarks"
               value={`${document.bookmarks?.length || 0} saved`}
-            />
-
-            <DetailRow
-              icon={<Edit3 size={16} color={theme.colors.accent} />}
-              label="Annotations"
-              value={`${document.annotations?.length || 0} highlights & notes`}
             />
 
             <DetailRow

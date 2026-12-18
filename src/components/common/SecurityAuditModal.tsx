@@ -8,6 +8,7 @@ import {
   ScrollView,
   ActivityIndicator,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ShieldCheck,
   X,
@@ -45,6 +46,7 @@ export const SecurityAuditModal = ({
   onClose,
 }: SecurityAuditModalProps) => {
   const { theme, isDark } = useGlassTheme();
+  const insets = useSafeAreaInsets();
   const { isAppLocked, isBiometricSupported, appLockPin } = useSecurity();
   const [selectedFilter, setSelectedFilter] = useState<'ALL' | AuditCategory>('ALL');
   const [isRunningAudit, setIsRunningAudit] = useState(false);
@@ -76,17 +78,8 @@ export const SecurityAuditModal = ({
   };
 
   const handleClearLogs = async () => {
-    await clearAuditLogs();
-    onLogsUpdated([
-      {
-        id: `log-${Date.now()}`,
-        timestamp: new Date().toLocaleTimeString(),
-        category: 'SECURITY',
-        level: 'INFO',
-        title: 'Logs Cleared',
-        details: 'Local security event log history was cleared.',
-      },
-    ]);
+    const nextLogs = await clearAuditLogs();
+    onLogsUpdated(nextLogs);
   };
 
   const handleExport = async () => {
@@ -136,7 +129,7 @@ export const SecurityAuditModal = ({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { paddingBottom: Math.max(12, insets.bottom + 8) }]}>
           <GlassSurface
             borderRadius={24}
             style={[

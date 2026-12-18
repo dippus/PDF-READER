@@ -2,11 +2,19 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
 import * as FileSystem from 'expo-file-system/legacy';
-import { Platform, NativeModules, Share } from 'react-native';
+import { Alert, Platform, NativeModules, Share } from 'react-native';
 import { DocumentRecord, DocumentType } from '../types/document';
 import { getFormatFromFilename } from '../constants/formats';
 
 const { StorageScanner } = NativeModules;
+
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
 
 function hashString(str: string): number {
   let hash = 0;
@@ -155,7 +163,7 @@ export const pickDocumentFromSystem = async (): Promise<DocumentRecord | null> =
  */
 export const importDocumentFromUri = async (rawUri: string): Promise<DocumentRecord | null> => {
   try {
-    const decoded = decodeURIComponent(rawUri);
+    const decoded = safeDecodeURIComponent(rawUri);
     let fileName = 'Document';
 
     // 1. Try parsing file name from path
@@ -167,13 +175,13 @@ export const importDocumentFromUri = async (rawUri: string): Promise<DocumentRec
       // Look for filename pattern inside query or string
       const match = decoded.match(/([a-zA-Z0-9_\-\s%()]+\.(pdf|xlsx|xls|docx|doc|txt|csv|tsv|md|epub|pptx|ppt|html|htm))/i);
       if (match) {
-        fileName = decodeURIComponent(match[1]);
+        fileName = safeDecodeURIComponent(match[1]);
       }
     }
 
     // 2. Resolve document type
     let docType = getFormatFromFilename(fileName);
-    if (docType === 'txt' && !fileName.toLowerCase().endsWith('.txt')) {
+    if (docType === 'unknown' || (docType === 'txt' && !fileName.toLowerCase().endsWith('.txt'))) {
       const lower = decoded.toLowerCase();
       if (lower.includes('.pdf')) { docType = 'pdf'; if (!fileName.endsWith('.pdf')) fileName += '.pdf'; }
       else if (lower.includes('.xlsx')) { docType = 'xlsx'; if (!fileName.endsWith('.xlsx')) fileName += '.xlsx'; }
@@ -331,7 +339,7 @@ export const scanStorageDirectory = async (
               try {
                 if (seenUris.has(fUri)) continue;
                 const rawEnd = fUri.split('/').pop() || fUri;
-                const decodedName = decodeURIComponent(rawEnd.split('%2F').pop() || rawEnd);
+                const decodedName = safeDecodeURIComponent(rawEnd.split('%2F').pop() || rawEnd);
                 const lower = decodedName.toLowerCase();
 
                 const isSupported = SUPPORTED_EXTENSIONS.some((ext) => lower.endsWith(ext));
@@ -383,7 +391,10 @@ export const scanStorageDirectory = async (
               uri: fileUri,
               type: getFormatFromFilename(fname),
               sizeBytes: (info.exists && info.size) ? info.size : 1024,
-              modifiedAt: (info.exists && (info as any).modificationTime) ? (info as any).modificationTime * 1000 : Date.now(),
+              modifiedAt:
+                info.exists && 'modificationTime' in info && typeof info.modificationTime === 'number'
+                  ? info.modificationTime * 1000
+                  : Date.now(),
               isFavourite: false,
               isRecent: true,
               sourceLocation: 'internal',
@@ -411,12 +422,16 @@ export const readDocumentTextContent = async (uri: string): Promise<string | nul
       return null;
     }
 
-    // 1. Android Native text reader (reads any external storage/content URI without permission restrictions)
+    // 1. Android Native text reader (reads any external storage/content URI with 5 MB OOM guard)
     if (Platform.OS === 'android' && StorageScanner && StorageScanner.readFileText) {
       try {
         const nativeText = await StorageScanner.readFileText(uri);
         if (typeof nativeText === 'string') return nativeText;
       } catch (nativeErr) {
+        const errMsg = nativeErr instanceof Error ? nativeErr.message : String(nativeErr);
+        if (/over 5 MB|FILE_TOO_LARGE/i.test(errMsg)) {
+          return null;
+        }
         console.warn('Native readFileText fallback:', nativeErr);
       }
     }
@@ -458,7 +473,7 @@ export const shareFileNative = async (uri: string, filename: string): Promise<bo
   try {
     const isAvailable = await Sharing.isAvailableAsync();
     if (!isAvailable) {
-      alert('Sharing is not supported on this platform');
+      Alert.alert('Sharing unavailable', 'Sharing is not supported on this device.');
       return false;
     }
     const mimeType = getMimeTypeFromFilename(filename);

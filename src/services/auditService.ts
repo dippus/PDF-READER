@@ -34,6 +34,11 @@ const formatTime = (date: Date = new Date()): string => {
 };
 
 let inMemoryLogs: AuditLogEntry[] | null = null;
+let logWriteChain: Promise<unknown> = Promise.resolve();
+
+export const resetAuditLogsCache = (): void => {
+  inMemoryLogs = [];
+};
 
 export const loadAuditLogs = async (): Promise<AuditLogEntry[]> => {
   if (inMemoryLogs) return inMemoryLogs;
@@ -65,7 +70,6 @@ export const logAuditEvent = async (
   title: string,
   details: string
 ): Promise<AuditLogEntry> => {
-  const currentLogs = await loadAuditLogs();
   const entry: AuditLogEntry = {
     id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     timestamp: formatTime(),
@@ -74,23 +78,28 @@ export const logAuditEvent = async (
     title,
     details,
   };
-  const updated = [entry, ...currentLogs].slice(0, MAX_LOGS);
-  await saveAuditLogs(updated);
+  const task = logWriteChain.then(async () => {
+    const currentLogs = await loadAuditLogs();
+    const updated = [entry, ...currentLogs].slice(0, MAX_LOGS);
+    await saveAuditLogs(updated);
+  });
+  logWriteChain = task.catch(() => {});
+  await task;
   return entry;
 };
 
-export const clearAuditLogs = async (): Promise<void> => {
-  inMemoryLogs = [
-    {
-      id: `log-${Date.now()}`,
-      timestamp: formatTime(),
-      category: 'SECURITY',
-      level: 'INFO',
-      title: 'Logs Cleared',
-      details: 'Local security event log history was cleared.',
-    },
-  ];
+export const clearAuditLogs = async (): Promise<AuditLogEntry[]> => {
+  const entry: AuditLogEntry = {
+    id: `log-${Date.now()}`,
+    timestamp: formatTime(),
+    category: 'SECURITY',
+    level: 'INFO',
+    title: 'Logs Cleared',
+    details: 'Local security event log history was cleared.',
+  };
+  inMemoryLogs = [entry];
   await saveAuditLogs(inMemoryLogs);
+  return inMemoryLogs;
 };
 
 export const runLiveSecurityAudit = async (): Promise<{

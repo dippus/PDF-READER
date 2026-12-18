@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity } from 'react-native';
 import { Fingerprint, Delete } from 'lucide-react-native';
 import { useGlassTheme } from '../../context/ThemeContext';
@@ -12,6 +12,13 @@ export const AppLockModal = () => {
   const { isAppLocked, isUnlocked, unlockApp, isBiometricSupported, appLockPin } = useSecurity();
   const [pin, setPin] = useState('');
   const [errorMsg, setErrorMsg] = useState(false);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+    };
+  }, []);
 
   if (!isAppLocked || isUnlocked) return null;
 
@@ -25,7 +32,8 @@ export const AppLockModal = () => {
         const success = await unlockApp(nextPin);
         if (!success) {
           setErrorMsg(true);
-          setTimeout(() => {
+          if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+          resetTimerRef.current = setTimeout(() => {
             setPin('');
             setErrorMsg(false);
           }, 800);

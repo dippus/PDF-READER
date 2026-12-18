@@ -87,6 +87,8 @@ export const PasswordPromptModal = ({
                 placeholder="Enter document password"
                 placeholderTextColor={theme.colors.textMuted}
                 secureTextEntry={!showPassword}
+                returnKeyType="done"
+                onSubmitEditing={handleUnlock}
                 style={[styles.input, { color: theme.colors.textPrimary }]}
                 autoCapitalize="none"
               />

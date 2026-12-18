@@ -50,7 +50,7 @@ export const SecurityProvider = ({ children }: { children: ReactNode }) => {
     if (pin !== undefined) {
       if (appLockPin && pin === appLockPin) {
         setIsUnlocked(true);
-        void logAuditEvent('AUTH', 'SECURE', 'App Unlocked via PIN', 'Cryptographic verification successful against SecureStore.');
+        void logAuditEvent('AUTH', 'SECURE', 'App Unlocked via PIN', 'PIN verified against SecureStore.');
         return true;
       }
       void logAuditEvent('AUTH', 'WARNING', 'PIN Attempt Failed', 'Incorrect PIN entered for app unlock.');
@@ -84,11 +84,20 @@ export const SecurityProvider = ({ children }: { children: ReactNode }) => {
 
   const setAppLockPin = useCallback(async (pin: string | null) => {
     if (pin && !/^\d{4,8}$/.test(pin)) throw new Error('PIN must contain 4 to 8 digits.');
-    if (pin) await SecureStore.setItemAsync(PIN_KEY, pin); else await SecureStore.deleteItemAsync(PIN_KEY);
+    if (pin) {
+      await SecureStore.setItemAsync(PIN_KEY, pin);
+    } else {
+      await SecureStore.deleteItemAsync(PIN_KEY);
+    }
     setAppLockPinState(pin);
-    await saveSecuritySettings({ appLockEnabled: isAppLocked, pin: null });
-    void logAuditEvent('SECURITY', 'SECURE', pin ? 'App PIN Encrypted' : 'App PIN Removed', 'KeyStore persistence updated.');
-  }, [isAppLocked]);
+    const nextEnabled = !pin && !isBiometricSupported ? false : isAppLocked;
+    if (!nextEnabled && isAppLocked) {
+      setIsAppLocked(false);
+      setIsUnlocked(true);
+    }
+    await saveSecuritySettings({ appLockEnabled: nextEnabled, pin: null });
+    void logAuditEvent('SECURITY', 'SECURE', pin ? 'App PIN Saved' : 'App PIN Removed', 'Keystore persistence updated.');
+  }, [isAppLocked, isBiometricSupported]);
 
   return <SecurityContext.Provider value={{ isAppLocked, isUnlocked, isSecurityReady, unlockApp, lockApp, isBiometricSupported, setAppLockEnabled, appLockPin, setAppLockPin }}>{children}</SecurityContext.Provider>;
 };

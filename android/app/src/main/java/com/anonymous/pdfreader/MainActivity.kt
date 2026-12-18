@@ -44,12 +44,16 @@ class MainActivity : ReactActivity() {
           val mime = (contentResolver.getType(uri) ?: "").lowercase()
           displayName = when {
             mime.contains("pdf") -> "Document.pdf"
+            mime.contains("spreadsheetml") -> "Document.xlsx"
             mime.contains("excel") || mime.contains("spreadsheet") || mime.contains("ms-excel") -> "Document.xls"
-            mime.contains("word") || mime.contains("document") -> "Document.docx"
-            mime.contains("powerpoint") || mime.contains("presentation") -> "Document.pptx"
+            mime.contains("wordprocessingml") -> "Document.docx"
+            mime.contains("word") || mime.contains("document") -> "Document.doc"
+            mime.contains("presentationml") -> "Document.pptx"
+            mime.contains("powerpoint") || mime.contains("presentation") -> "Document.ppt"
             mime.contains("html") -> "Document.html"
-            mime.contains("text") || mime.contains("plain") -> "Document.txt"
             mime.contains("csv") -> "Document.csv"
+            mime.contains("epub") -> "Document.epub"
+            mime.contains("text") || mime.contains("plain") -> "Document.txt"
             else -> uri.lastPathSegment ?: "Document.pdf"
           }
         }
@@ -57,24 +61,55 @@ class MainActivity : ReactActivity() {
           val mime = (contentResolver.getType(uri) ?: "").lowercase()
           val ext = when {
             mime.contains("pdf") -> ".pdf"
+            mime.contains("spreadsheetml") -> ".xlsx"
             mime.contains("excel") || mime.contains("spreadsheet") || mime.contains("ms-excel") -> ".xls"
-            mime.contains("word") || mime.contains("document") -> ".docx"
-            mime.contains("powerpoint") || mime.contains("presentation") -> ".pptx"
+            mime.contains("wordprocessingml") -> ".docx"
+            mime.contains("word") || mime.contains("document") -> ".doc"
+            mime.contains("presentationml") -> ".pptx"
+            mime.contains("powerpoint") || mime.contains("presentation") -> ".ppt"
             mime.contains("html") -> ".html"
-            mime.contains("text") || mime.contains("plain") -> ".txt"
             mime.contains("csv") -> ".csv"
+            mime.contains("epub") -> ".epub"
+            mime.contains("text") || mime.contains("plain") -> ".txt"
             else -> ".pdf"
           }
           displayName += ext
         }
         val safeName = displayName.replace(Regex("[^a-zA-Z0-9._\\- ()]"), "_")
-        val destFile = java.io.File(cacheDir, safeName)
-        contentResolver.openInputStream(uri)?.use { input ->
-          destFile.outputStream().use { output ->
-            input.copyTo(output)
+        val incomingDir = java.io.File(cacheDir, "incoming")
+        if (!incomingDir.exists()) {
+          incomingDir.mkdirs()
+        }
+        val cutoffMs = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        incomingDir.listFiles()?.forEach { old ->
+          if (old.isFile && old.lastModified() < cutoffMs) {
+            old.delete()
           }
         }
-        intent.data = android.net.Uri.fromFile(destFile)
+        val destFile = java.io.File(incomingDir, "${System.currentTimeMillis()}_$safeName")
+        val maxBytes = 50L * 1024L * 1024L
+        var totalCopied = 0L
+        var exceededLimit = false
+        contentResolver.openInputStream(uri)?.use { input ->
+          destFile.outputStream().use { output ->
+            val buffer = ByteArray(16384)
+            while (true) {
+              val read = input.read(buffer)
+              if (read == -1) break
+              totalCopied += read
+              if (totalCopied > maxBytes) {
+                exceededLimit = true
+                break
+              }
+              output.write(buffer, 0, read)
+            }
+          }
+        }
+        if (exceededLimit) {
+          destFile.delete()
+        } else if (destFile.exists() && destFile.length() > 0L) {
+          intent.data = android.net.Uri.fromFile(destFile)
+        }
       } catch (e: Exception) {
         e.printStackTrace()
       }

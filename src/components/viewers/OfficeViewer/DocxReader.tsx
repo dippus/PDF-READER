@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
-import { ChevronLeft, Printer, FileText, SkipBack, SkipForward, ZoomIn, ZoomOut, ExternalLink } from 'lucide-react-native';
+import { ChevronLeft, Printer, FileText, ZoomIn, ZoomOut, ExternalLink } from 'lucide-react-native';
 import { DocumentRecord } from '../../../types/document';
+import { formatFileSize } from '../../../constants/formats';
 import { useGlassTheme } from '../../../context/ThemeContext';
 import { useDocuments } from '../../../context/DocumentContext';
 import { openDocumentInExternalApp, printDocumentNative } from '../../../services/fileService';
@@ -15,16 +16,9 @@ interface DocxReaderProps {
 }
 
 export const DocxReader = ({ document, onBack }: DocxReaderProps) => {
-  const { theme } = useGlassTheme();
+  const { theme, isDark } = useGlassTheme();
   const insets = useSafeAreaInsets();
-  const {
-    openNextDocument,
-    openPrevDocument,
-    hasNextDocument,
-    hasPrevDocument,
-    currentDocumentIndex,
-    totalDocumentsCount,
-  } = useDocuments();
+  const { currentDocumentIndex, totalDocumentsCount } = useDocuments();
   const [extractedText, setExtractedText] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [parseError, setParseError] = useState<string | null>(null);
@@ -78,26 +72,6 @@ export const DocxReader = ({ document, onBack }: DocxReaderProps) => {
         </View>
 
         <View style={styles.topBarRight}>
-          {/* Prev Document */}
-          <TouchableOpacity
-            onPress={openPrevDocument}
-            disabled={!hasPrevDocument}
-            style={[styles.iconBtn, !hasPrevDocument && { opacity: 0.3 }]}
-            accessibilityLabel="Previous Document"
-          >
-            <SkipBack size={17} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-
-          {/* Next Document */}
-          <TouchableOpacity
-            onPress={openNextDocument}
-            disabled={!hasNextDocument}
-            style={[styles.iconBtn, !hasNextDocument && { opacity: 0.3 }]}
-            accessibilityLabel="Next Document"
-          >
-            <SkipForward size={17} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-
           {/* Zoom Out Font */}
           <TouchableOpacity
             onPress={() => setFontSize((s) => Math.max(12, s - 2))}
@@ -143,29 +117,52 @@ export const DocxReader = ({ document, onBack }: DocxReaderProps) => {
           </Text>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={true}>
-          <View style={styles.docPage}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(24, insets.bottom + 16) },
+          ]}
+          showsVerticalScrollIndicator={true}
+        >
+          <View
+            style={[
+              styles.docPage,
+              { backgroundColor: isDark ? '#131A2B' : '#FFFFFF' },
+            ]}
+          >
             <View style={styles.docHeaderBadge}>
-              <FileText size={16} color="#2563EB" />
-              <Text style={styles.docHeaderText}>WORD DOCUMENT (.DOCX)</Text>
+              <FileText size={16} color={isDark ? '#60A5FA' : '#2563EB'} />
+              <Text style={[styles.docHeaderText, { color: isDark ? '#60A5FA' : '#2563EB' }]}>
+                WORD DOCUMENT (.DOCX)
+              </Text>
             </View>
 
-            <Text style={styles.heading1}>{cleanDocTitle}</Text>
-            <Text style={styles.metaLine}>
-              Modified: {new Date(document.modifiedAt).toLocaleDateString()} • Size: {(document.sizeBytes / 1024).toFixed(1)} KB • {paragraphs.length} paragraphs
+            <Text style={[styles.heading1, { color: isDark ? '#F1F5F9' : '#1E293B' }]}>
+              {cleanDocTitle}
+            </Text>
+            <Text style={[styles.metaLine, { color: isDark ? '#94A3B8' : '#64748B' }]}>
+              Modified: {new Date(document.modifiedAt).toLocaleDateString()} • Size: {formatFileSize(document.sizeBytes)} • {paragraphs.length} paragraphs
             </Text>
 
-            {/* Samsung Files style 1-Tap Original View Button */}
+            {/* 1-Tap Original View Button */}
             <TouchableOpacity
               onPress={() => openDocumentInExternalApp(document.uri, document.name)}
-              style={styles.openExternalBanner}
+              style={[
+                styles.openExternalBanner,
+                {
+                  backgroundColor: isDark ? 'rgba(59, 130, 246, 0.16)' : '#EFF6FF',
+                  borderColor: isDark ? 'rgba(96, 165, 250, 0.35)' : '#BFDBFE',
+                },
+              ]}
               activeOpacity={0.8}
             >
-              <ExternalLink size={15} color="#2563EB" />
-              <Text style={styles.openExternalBannerText}>Open in Microsoft Word / Office App</Text>
+              <ExternalLink size={15} color={isDark ? '#60A5FA' : '#2563EB'} />
+              <Text style={[styles.openExternalBannerText, { color: isDark ? '#93C5FD' : '#1D4ED8' }]}>
+                Open in Microsoft Word / Office App
+              </Text>
             </TouchableOpacity>
 
-            <View style={styles.divider} />
+            <View style={[styles.divider, { backgroundColor: isDark ? '#263248' : '#E2E8F0' }]} />
 
             {paragraphs.length > 0 ? (
               paragraphs.map((p, pIdx) => (
@@ -173,7 +170,11 @@ export const DocxReader = ({ document, onBack }: DocxReaderProps) => {
                   key={pIdx}
                   style={[
                     styles.paragraph,
-                    { fontSize, lineHeight: Math.round(fontSize * 1.6) },
+                    {
+                      color: isDark ? '#CBD5E1' : '#334155',
+                      fontSize,
+                      lineHeight: Math.round(fontSize * 1.6),
+                    },
                   ]}
                   selectable
                 >
@@ -182,7 +183,7 @@ export const DocxReader = ({ document, onBack }: DocxReaderProps) => {
               ))
             ) : (
               <View style={styles.emptyCard}>
-                <Text style={styles.paragraph}>
+                <Text style={[styles.paragraph, { color: isDark ? '#CBD5E1' : '#334155' }]}>
                   {parseError || 'This Word document contains complex binary formatting.'}
                 </Text>
                 <TouchableOpacity

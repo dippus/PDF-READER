@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useMemo, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useMemo, useEffect, useRef, ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
 import { GlassTheme, ThemeMode } from '../types/theme';
 import { darkTheme, lightTheme } from '../constants/theme';
@@ -22,45 +22,45 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
   const [themeMode, setThemeModeState] = useState<ThemeMode>('dark');
   const [lowPerformanceFallback, setLowPerformanceFallbackState] = useState<boolean>(false);
   const [reduceMotion, setReduceMotionState] = useState<boolean>(false);
+  const prefsRef = useRef({ themeMode: 'dark' as ThemeMode, lowPerformanceFallback: false, reduceMotion: false });
 
   // Load preferences from persistent storage on mount
   useEffect(() => {
     (async () => {
       const prefs = await loadThemePreferences();
       if (prefs) {
-        if (prefs.themeMode) setThemeModeState(prefs.themeMode);
-        if (prefs.lowPerformanceFallback !== undefined) setLowPerformanceFallbackState(prefs.lowPerformanceFallback);
-        if (prefs.reduceMotion !== undefined) setReduceMotionState(prefs.reduceMotion);
+        const nextMode = prefs.themeMode || 'dark';
+        const nextFallback = prefs.lowPerformanceFallback ?? false;
+        const nextReduce = prefs.reduceMotion ?? false;
+        prefsRef.current = {
+          themeMode: nextMode,
+          lowPerformanceFallback: nextFallback,
+          reduceMotion: nextReduce,
+        };
+        setThemeModeState(nextMode);
+        setLowPerformanceFallbackState(nextFallback);
+        setReduceMotionState(nextReduce);
       }
     })();
   }, []);
 
-  // Save changes
+  // Save changes using latest ref so rapid toggles do not overwrite each other
   const setThemeMode = (mode: ThemeMode) => {
+    prefsRef.current = { ...prefsRef.current, themeMode: mode };
     setThemeModeState(mode);
-    saveThemePreferences({
-      themeMode: mode,
-      lowPerformanceFallback,
-      reduceMotion,
-    });
+    void saveThemePreferences(prefsRef.current);
   };
 
   const setLowPerformanceFallback = (fallback: boolean) => {
+    prefsRef.current = { ...prefsRef.current, lowPerformanceFallback: fallback };
     setLowPerformanceFallbackState(fallback);
-    saveThemePreferences({
-      themeMode,
-      lowPerformanceFallback: fallback,
-      reduceMotion,
-    });
+    void saveThemePreferences(prefsRef.current);
   };
 
   const setReduceMotion = (reduce: boolean) => {
+    prefsRef.current = { ...prefsRef.current, reduceMotion: reduce };
     setReduceMotionState(reduce);
-    saveThemePreferences({
-      themeMode,
-      lowPerformanceFallback,
-      reduceMotion: reduce,
-    });
+    void saveThemePreferences(prefsRef.current);
   };
 
   const isDark = useMemo(() => {

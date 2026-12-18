@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, FlatList, ActivityIndicator } from 'react-native';
-import { ChevronLeft, Printer, Table, ExternalLink, SkipBack, SkipForward, ZoomIn, ZoomOut } from 'lucide-react-native';
+import { ChevronLeft, Printer, Table, ExternalLink, ZoomIn, ZoomOut } from 'lucide-react-native';
 import { DocumentRecord } from '../../../types/document';
+import { formatFileSize } from '../../../constants/formats';
 import { useGlassTheme } from '../../../context/ThemeContext';
 import { useDocuments } from '../../../context/DocumentContext';
 import { openDocumentInExternalApp, printDocumentNative } from '../../../services/fileService';
@@ -17,14 +18,7 @@ interface XlsxReaderProps {
 export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
   const { theme, isDark } = useGlassTheme();
   const insets = useSafeAreaInsets();
-  const {
-    openNextDocument,
-    openPrevDocument,
-    hasNextDocument,
-    hasPrevDocument,
-    currentDocumentIndex,
-    totalDocumentsCount,
-  } = useDocuments();
+  const { currentDocumentIndex, totalDocumentsCount } = useDocuments();
   const [activeSheet, setActiveSheet] = useState('Sheet1');
   const [sheets, setSheets] = useState<string[]>(['Sheet1']);
   const [gridData, setGridData] = useState<string[][]>([]);
@@ -79,26 +73,6 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
         </View>
 
         <View style={styles.topBarRight}>
-          {/* Prev Document */}
-          <TouchableOpacity
-            onPress={openPrevDocument}
-            disabled={!hasPrevDocument}
-            style={[styles.iconBtn, !hasPrevDocument && { opacity: 0.3 }]}
-            accessibilityLabel="Previous Document"
-          >
-            <SkipBack size={17} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-
-          {/* Next Document */}
-          <TouchableOpacity
-            onPress={openNextDocument}
-            disabled={!hasNextDocument}
-            style={[styles.iconBtn, !hasNextDocument && { opacity: 0.3 }]}
-            accessibilityLabel="Next Document"
-          >
-            <SkipForward size={17} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-
           {/* Zoom Out Cells */}
           <TouchableOpacity
             onPress={() => setCellScale((s) => Math.max(0.7, Number((s - 0.15).toFixed(2))))}
@@ -140,7 +114,7 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.sheetTabs}
-        style={styles.sheetTabsBar}
+        style={[styles.sheetTabsBar, { backgroundColor: theme.colors.glassSurface }]}
       >
         {sheets.map((s) => (
           <TouchableOpacity
@@ -263,7 +237,7 @@ export const XlsxReader = ({ document, onBack }: XlsxReaderProps) => {
             {document.name}
           </Text>
           <Text style={[styles.binaryMeta, { color: theme.colors.textSecondary }]}>
-            {parseError || `Spreadsheet • ${(document.sizeBytes / 1024).toFixed(1)} KB`}
+            {parseError || `Spreadsheet • ${formatFileSize(document.sizeBytes)}`}
           </Text>
           <Text style={[styles.binaryDesc, { color: theme.colors.textSecondary }]}>
             This binary spreadsheet is ready to open in Microsoft Excel, Google Sheets, or WPS Office.

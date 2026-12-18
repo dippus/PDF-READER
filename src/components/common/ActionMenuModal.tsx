@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BookOpen,
   Star,
@@ -12,7 +13,7 @@ import {
 } from 'lucide-react-native';
 import { DocumentRecord } from '../../types/document';
 import { useGlassTheme } from '../../context/ThemeContext';
-import { FORMAT_REGISTRY } from '../../constants/formats';
+import { FORMAT_REGISTRY, formatFileSize } from '../../constants/formats';
 import { GlassSurface } from './GlassSurface';
 import { BlurView } from 'expo-blur';
 
@@ -42,6 +43,7 @@ export const ActionMenuModal = ({
   onDeleteFromDevice,
 }: ActionMenuModalProps) => {
   const { theme } = useGlassTheme();
+  const insets = useSafeAreaInsets();
 
   if (!document) return null;
 
@@ -61,7 +63,7 @@ export const ActionMenuModal = ({
         <GlassSurface
           borderRadius={theme.radius.xl}
           borderWidth={1}
-          style={styles.sheet}
+          style={[styles.sheet, { paddingBottom: Math.max(24, insets.bottom + 12) }]}
           intensity={65}
           elevated
         >
@@ -95,7 +97,7 @@ export const ActionMenuModal = ({
               <Text
                 style={[styles.metaText, { color: theme.colors.textSecondary }]}
               >
-                {(document.sizeBytes / 1024).toFixed(1)} KB • {new Date(document.modifiedAt).toLocaleDateString()}
+                {formatFileSize(document.sizeBytes)} • {new Date(document.modifiedAt).toLocaleDateString()}
               </Text>
             </View>
 

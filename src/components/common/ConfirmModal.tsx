@@ -97,7 +97,7 @@ export const ConfirmModal = ({
             >
               <AlertTriangle size={14} color={theme.colors.danger} style={{ marginRight: 6 }} />
               <Text style={[styles.warningText, { color: theme.colors.danger }]}>
-                Destructive operation
+                Removes from app library only — original file stays safe
               </Text>
             </View>
           )}

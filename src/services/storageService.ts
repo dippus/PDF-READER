@@ -126,6 +126,7 @@ export const clearAllPersistentData = async (): Promise<void> => {
       KEYS.THEME_PREFERENCES,
       KEYS.SECURITY_SETTINGS,
       KEYS.AUTHORIZED_FOLDER_URI,
+      '@pdf_reader_audit_logs_v2',
     ]);
     await SecureStore.deleteItemAsync('document_reader_app_lock_pin');
   } catch (error) {

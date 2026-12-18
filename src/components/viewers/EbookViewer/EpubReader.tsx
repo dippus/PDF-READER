@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
-import { ChevronLeft, ChevronRight, Share2, BookOpen, Minus, Plus, SkipBack, SkipForward } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Share2, BookOpen, Minus, Plus } from 'lucide-react-native';
 import { DocumentRecord } from '../../../types/document';
 import { useGlassTheme } from '../../../context/ThemeContext';
 import { useDocuments } from '../../../context/DocumentContext';
@@ -15,17 +15,10 @@ interface EpubReaderProps {
 }
 
 export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
-  const { theme } = useGlassTheme();
+  const { theme, isDark } = useGlassTheme();
   const insets = useSafeAreaInsets();
-  const {
-    updateReadingPosition,
-    openNextDocument,
-    openPrevDocument,
-    hasNextDocument,
-    hasPrevDocument,
-    currentDocumentIndex,
-    totalDocumentsCount,
-  } = useDocuments();
+  const { updateReadingPosition, currentDocumentIndex, totalDocumentsCount } = useDocuments();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const isSupportedEpub = /\.epub$/i.test(document.name);
   const initialChapter = Math.max(1, document.lastReadPage || 1);
   const initialChapterRef = useRef(initialChapter);
@@ -68,6 +61,7 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
     const clamped = Math.max(1, Math.min(totalChapters, next));
     setChapter(clamped);
     updateReadingPosition(document.id, clamped, totalChapters);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
   return (
@@ -89,26 +83,6 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
         </View>
 
         <View style={styles.topBarRight}>
-          {/* Prev Document */}
-          <TouchableOpacity
-            onPress={openPrevDocument}
-            disabled={!hasPrevDocument}
-            style={[styles.iconBtn, !hasPrevDocument && { opacity: 0.3 }]}
-            accessibilityLabel="Previous Document"
-          >
-            <SkipBack size={17} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-
-          {/* Next Document */}
-          <TouchableOpacity
-            onPress={openNextDocument}
-            disabled={!hasNextDocument}
-            style={[styles.iconBtn, !hasNextDocument && { opacity: 0.3 }]}
-            accessibilityLabel="Next Document"
-          >
-            <SkipForward size={17} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-
           {/* Font Resizing Controls */}
           <TouchableOpacity
             onPress={() => setFontSize((s) => Math.max(12, s - 2))}
@@ -141,45 +115,93 @@ export const EpubReader = ({ document, onBack }: EpubReaderProps) => {
       </GlassSurface>
 
       {/* Reader Body */}
-      {loading ? <View style={styles.loading}><ActivityIndicator color={theme.colors.accent} /><Text style={{ color: theme.colors.textSecondary }}>Reading eBook…</Text></View> : error ? <View style={styles.loading}><Text style={{ color: theme.colors.textPrimary, textAlign: 'center' }}>{error}. Use Share to open in another app.</Text></View> : <ScrollView contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-        <View style={styles.readerSheet}>
-          <View style={styles.chapterBadge}>
-            <BookOpen size={16} color="#EC4899" />
-            <Text style={styles.chapterBadgeText}>CHAPTER {chapter} OF {totalChapters}</Text>
-          </View>
-
-          <Text style={styles.chapterTitle}>{document.name.replace(/\.[^/.]+$/, '').replace(/_/g, ' ')}</Text>
-
-          <Text style={[styles.bodyText, { fontSize, lineHeight: fontSize * 1.6 }]}>{chapters[chapter - 1]}</Text>
+      {loading ? (
+        <View style={styles.loading}>
+          <ActivityIndicator color={theme.colors.accent} />
+          <Text style={{ color: theme.colors.textSecondary }}>Reading eBook…</Text>
         </View>
-      </ScrollView>}
+      ) : error ? (
+        <View style={styles.loading}>
+          <Text style={{ color: theme.colors.textPrimary, textAlign: 'center', lineHeight: 20 }}>
+            {error}
+          </Text>
+          <TouchableOpacity
+            onPress={() => shareFileNative(document.uri, document.name)}
+            style={[styles.errorShareBtn, { backgroundColor: theme.colors.accent }]}
+          >
+            <Share2 size={16} color="#FFFFFF" />
+            <Text style={styles.errorShareText}>Open / Share eBook</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={[
+            styles.scrollBody,
+            { paddingBottom: Math.max(108, insets.bottom + 88) },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          <View
+            style={[
+              styles.readerSheet,
+              { backgroundColor: isDark ? '#131A2B' : '#FCFAF7' },
+            ]}
+          >
+            <View style={styles.chapterBadge}>
+              <BookOpen size={16} color="#EC4899" />
+              <Text style={styles.chapterBadgeText}>CHAPTER {chapter} OF {totalChapters}</Text>
+            </View>
+
+            <Text style={[styles.chapterTitle, { color: isDark ? '#F1F5F9' : '#292524' }]}>
+              {document.name.replace(/\.[^/.]+$/, '').replace(/_/g, ' ')}
+            </Text>
+
+            <Text
+              selectable
+              style={[
+                styles.bodyText,
+                {
+                  color: isDark ? '#CBD5E1' : '#44403C',
+                  fontSize,
+                  lineHeight: Math.round(fontSize * 1.6),
+                },
+              ]}
+            >
+              {chapters[chapter - 1]}
+            </Text>
+          </View>
+        </ScrollView>
+      )}
 
       {/* Chapter Navigation Footer */}
-      <View style={[styles.bottomBarContainer, { bottom: Math.max(16, insets.bottom + 8) }]}>
-        <GlassSurface borderRadius={theme.radius.xl} style={styles.bottomBar} intensity={55} elevated>
-          <TouchableOpacity
-            onPress={() => goToChapter(chapter - 1)}
-            disabled={chapter <= 1}
-            style={[styles.navBtn, chapter <= 1 && { opacity: 0.4 }]}
-          >
-            <ChevronLeft size={18} color={theme.colors.textPrimary} />
-            <Text style={[styles.navBtnText, { color: theme.colors.textPrimary }]}>Prev Chapter</Text>
-          </TouchableOpacity>
+      {!loading && !error && totalChapters > 0 && (
+        <View style={[styles.bottomBarContainer, { bottom: Math.max(16, insets.bottom + 8) }]}>
+          <GlassSurface borderRadius={theme.radius.xl} style={styles.bottomBar} intensity={55} elevated>
+            <TouchableOpacity
+              onPress={() => goToChapter(chapter - 1)}
+              disabled={chapter <= 1}
+              style={[styles.navBtn, chapter <= 1 && { opacity: 0.4 }]}
+            >
+              <ChevronLeft size={18} color={theme.colors.textPrimary} />
+              <Text style={[styles.navBtnText, { color: theme.colors.textPrimary }]}>Prev Chapter</Text>
+            </TouchableOpacity>
 
-          <Text style={[styles.progressText, { color: theme.colors.accent }]}>
-            {totalChapters > 0 ? `${Math.round((chapter / totalChapters) * 100)}% Finished` : '0%'}
-          </Text>
+            <Text style={[styles.progressText, { color: theme.colors.accent }]}>
+              {Math.round((chapter / totalChapters) * 100)}% Finished
+            </Text>
 
-          <TouchableOpacity
-            onPress={() => goToChapter(chapter + 1)}
-            disabled={chapter >= totalChapters}
-            style={[styles.navBtn, chapter >= totalChapters && { opacity: 0.4 }]}
-          >
-            <Text style={[styles.navBtnText, { color: theme.colors.textPrimary }]}>Next Chapter</Text>
-            <ChevronRight size={18} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-        </GlassSurface>
-      </View>
+            <TouchableOpacity
+              onPress={() => goToChapter(chapter + 1)}
+              disabled={chapter >= totalChapters}
+              style={[styles.navBtn, chapter >= totalChapters && { opacity: 0.4 }]}
+            >
+              <Text style={[styles.navBtnText, { color: theme.colors.textPrimary }]}>Next Chapter</Text>
+              <ChevronRight size={18} color={theme.colors.textPrimary} />
+            </TouchableOpacity>
+          </GlassSurface>
+        </View>
+      )}
     </View>
   );
 };
@@ -293,5 +315,19 @@ const styles = StyleSheet.create({
   progressText: {
     fontSize: 12,
     fontWeight: '700',
+  },
+  errorShareBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 10,
+    marginTop: 6,
+  },
+  errorShareText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
   },
 });

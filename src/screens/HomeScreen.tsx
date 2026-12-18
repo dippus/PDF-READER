@@ -215,7 +215,15 @@ export const HomeScreen = () => {
                   {filteredDocuments.length} files
                 </Text>
 
-                <View style={[styles.toggleGroup, { backgroundColor: theme.colors.glassSurface }]}>
+                <View
+                  style={[
+                    styles.toggleGroup,
+                    {
+                      backgroundColor: theme.colors.glassSurface,
+                      borderColor: theme.colors.glassBorder,
+                    },
+                  ]}
+                >
                   <TouchableOpacity
                     onPress={() => setViewMode('list')}
                     style={[
@@ -410,7 +418,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     padding: 2,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   viewToggleBtn: {
     paddingHorizontal: 8,

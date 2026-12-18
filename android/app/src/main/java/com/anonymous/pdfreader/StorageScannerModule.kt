@@ -60,6 +60,27 @@ class StorageScannerModule(private val reactContext: ReactApplicationContext) :
         }
     }
 
+    private fun resolveLocalFile(uriString: String): File? {
+        if (uriString.startsWith("file://")) {
+            val decodedPath = try {
+                Uri.parse(uriString).path
+            } catch (_: Exception) {
+                uriString.substring(7)
+            }
+            if (!decodedPath.isNullOrEmpty()) {
+                val f = File(decodedPath)
+                if (f.exists()) return f
+            }
+            val rawPath = uriString.substring(7)
+            val rawFile = File(rawPath)
+            if (rawFile.exists()) return rawFile
+        } else if (uriString.startsWith("/")) {
+            val f = File(uriString)
+            if (f.exists()) return f
+        }
+        return null
+    }
+
     @ReactMethod
     fun requestStoragePermission(promise: Promise) {
         try {
@@ -76,10 +97,14 @@ class StorageScannerModule(private val reactContext: ReactApplicationContext) :
                         promise.resolve(false)
                         return
                     } catch (e: Exception) {
-                        val intent = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        try {
+                            val intent = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            reactContext.startActivity(intent)
+                        } catch (_: Exception) {
+                            // Device does not expose all-files settings screen
                         }
-                        reactContext.startActivity(intent)
                         promise.resolve(false)
                         return
                     }
@@ -110,21 +135,24 @@ class StorageScannerModule(private val reactContext: ReactApplicationContext) :
         Thread {
             try {
                 val maxBytes = 25L * 1024L * 1024L
-                val cleanPath = if (uriString.startsWith("file://")) uriString.substring(7) else uriString
-                val bytes: ByteArray = if (cleanPath.startsWith("/") && File(cleanPath).exists()) {
-                    val f = File(cleanPath)
-                    if (f.length() > maxBytes) {
+                val localFile = resolveLocalFile(uriString)
+                val bytes: ByteArray = if (localFile != null) {
+                    if (localFile.length() > maxBytes) {
                         promise.reject("FILE_TOO_LARGE", "This file is over 25 MB.")
                         return@Thread
                     }
-                    f.readBytes()
+                    localFile.readBytes()
                 } else {
                     val uri = Uri.parse(uriString)
-                    reactContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
-                        if (afd.length > maxBytes) {
-                            promise.reject("FILE_TOO_LARGE", "This file is over 25 MB.")
-                            return@Thread
+                    try {
+                        reactContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                            if (afd.length > maxBytes) {
+                                promise.reject("FILE_TOO_LARGE", "This file is over 25 MB.")
+                                return@Thread
+                            }
                         }
+                    } catch (_: Exception) {
+                        // Virtual providers may disallow AFD length lookup; enforce limit while streaming.
                     }
                     reactContext.contentResolver.openInputStream(uri)?.use { input ->
                         val buffer = ByteArray(16384)
@@ -156,21 +184,24 @@ class StorageScannerModule(private val reactContext: ReactApplicationContext) :
         Thread {
             try {
                 val maxBytes = 5L * 1024L * 1024L
-                val cleanPath = if (uriString.startsWith("file://")) uriString.substring(7) else uriString
-                val text: String = if (cleanPath.startsWith("/") && File(cleanPath).exists()) {
-                    val f = File(cleanPath)
-                    if (f.length() > maxBytes) {
+                val localFile = resolveLocalFile(uriString)
+                val text: String = if (localFile != null) {
+                    if (localFile.length() > maxBytes) {
                         promise.reject("FILE_TOO_LARGE", "This text file is over 5 MB.")
                         return@Thread
                     }
-                    f.readText(Charsets.UTF_8)
+                    localFile.readText(Charsets.UTF_8)
                 } else {
                     val uri = Uri.parse(uriString)
-                    reactContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
-                        if (afd.length > maxBytes) {
-                            promise.reject("FILE_TOO_LARGE", "This text file is over 5 MB.")
-                            return@Thread
+                    try {
+                        reactContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                            if (afd.length > maxBytes) {
+                                promise.reject("FILE_TOO_LARGE", "This text file is over 5 MB.")
+                                return@Thread
+                            }
                         }
+                    } catch (_: Exception) {
+                        // Virtual providers may disallow AFD length lookup; enforce limit while streaming.
                     }
                     reactContext.contentResolver.openInputStream(uri)?.use { input ->
                         val buffer = ByteArray(16384)
@@ -189,7 +220,7 @@ class StorageScannerModule(private val reactContext: ReactApplicationContext) :
                         out.toString(Charsets.UTF_8.name())
                     } ?: throw Exception("Could not open input stream for $uriString")
                 }
-                promise.resolve(text)
+                promise.resolve(text.removePrefix("\uFEFF"))
             } catch (e: Exception) {
                 promise.reject("READ_ERROR", e.message, e)
             }
@@ -199,13 +230,12 @@ class StorageScannerModule(private val reactContext: ReactApplicationContext) :
     @ReactMethod
     fun openWithDefaultApp(uriString: String, mimeType: String, promise: Promise) {
         try {
-            val cleanPath = if (uriString.startsWith("file://")) uriString.substring(7) else uriString
-            val targetUri: Uri = if (cleanPath.startsWith("/") && File(cleanPath).exists()) {
-                val file = File(cleanPath)
+            val localFile = resolveLocalFile(uriString)
+            val targetUri: Uri = if (localFile != null) {
                 androidx.core.content.FileProvider.getUriForFile(
                     reactContext,
                     reactContext.packageName + ".fileprovider",
-                    file
+                    localFile
                 )
             } else {
                 Uri.parse(uriString)

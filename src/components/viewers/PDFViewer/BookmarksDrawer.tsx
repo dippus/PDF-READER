@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bookmark, X, ChevronRight, Trash2 } from 'lucide-react-native';
 import { DocumentBookmark } from '../../../types/document';
 import { useGlassTheme } from '../../../context/ThemeContext';
@@ -23,6 +24,7 @@ export const BookmarksDrawer = ({
   onClose,
 }: BookmarksDrawerProps) => {
   const { theme } = useGlassTheme();
+  const insets = useSafeAreaInsets();
   const sortedBookmarks = [...bookmarks].sort((a, b) => a.pageNumber - b.pageNumber);
 
   return (
@@ -38,7 +40,7 @@ export const BookmarksDrawer = ({
         <GlassSurface
           borderRadius={theme.radius.xl}
           borderWidth={1}
-          style={styles.drawer}
+          style={[styles.drawer, { paddingBottom: Math.max(24, insets.bottom + 12) }]}
           intensity={65}
           elevated
         >
@@ -65,7 +67,7 @@ export const BookmarksDrawer = ({
               sortedBookmarks.map((bm) => {
                 const isCurrent = bm.pageNumber === currentPage;
                 return (
-                  <View key={bm.id} style={styles.itemRow}>
+                  <View key={bm.id} style={[styles.itemRow, { borderBottomColor: theme.colors.divider }]}>
                     <TouchableOpacity
                       onPress={() => {
                         onSelectPage(bm.pageNumber);

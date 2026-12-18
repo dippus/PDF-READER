@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { ChevronLeft, ExternalLink, FileCheck, Share2, Printer, FileText, Info, SkipBack, SkipForward } from 'lucide-react-native';
 import { DocumentRecord } from '../../types/document';
+import { formatFileSize } from '../../constants/formats';
 import { useGlassTheme } from '../../context/ThemeContext';
 import { useDocuments } from '../../context/DocumentContext';
 import { shareFileNative, printDocumentNative, readDocumentTextContent } from '../../services/fileService';
@@ -53,7 +54,7 @@ export const FallbackViewer = ({ document, onBack }: FallbackViewerProps) => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const fileExt = document.name.split('.').pop()?.toUpperCase() || 'DOCUMENT';
-  const fileSizeKb = (document.sizeBytes / 1024).toFixed(1);
+  const fileSizeLabel = formatFileSize(document.sizeBytes);
   const categoryInfo = getFileCategory(document.name);
 
   useEffect(() => {
@@ -149,7 +150,12 @@ export const FallbackViewer = ({ document, onBack }: FallbackViewerProps) => {
           </Text>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(24, insets.bottom + 16) },
+          ]}
+        >
           {/* Universal Document Card */}
           <View style={[styles.heroCard, { backgroundColor: theme.colors.glassSurface, borderColor: theme.colors.glassBorder }]}>
             <View style={[styles.iconWrapper, { backgroundColor: categoryInfo.color + '20', borderColor: categoryInfo.color }]}>
@@ -165,7 +171,7 @@ export const FallbackViewer = ({ document, onBack }: FallbackViewerProps) => {
                 <Text style={[styles.badgeText, { color: categoryInfo.color }]}>{categoryInfo.label}</Text>
               </View>
               <Text style={[styles.metaText, { color: theme.colors.textSecondary }]}>
-                {fileExt} • {fileSizeKb} KB • Offline Ready
+                {fileExt} • {fileSizeLabel} • Local File
               </Text>
             </View>
 
@@ -235,7 +241,7 @@ export const FallbackViewer = ({ document, onBack }: FallbackViewerProps) => {
 
               <View style={styles.detailRow}>
                 <Text style={[styles.detailLabel, { color: theme.colors.textSecondary }]}>File Size</Text>
-                <Text style={[styles.detailValue, { color: theme.colors.textPrimary }]}>{fileSizeKb} KB ({document.sizeBytes} bytes)</Text>
+                <Text style={[styles.detailValue, { color: theme.colors.textPrimary }]}>{fileSizeLabel}</Text>
               </View>
 
               <View style={styles.detailRow}>

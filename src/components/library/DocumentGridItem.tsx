@@ -11,7 +11,7 @@ import {
 } from 'lucide-react-native';
 import { DocumentRecord } from '../../types/document';
 import { useGlassTheme } from '../../context/ThemeContext';
-import { FORMAT_REGISTRY } from '../../constants/formats';
+import { FORMAT_REGISTRY, formatFileSize } from '../../constants/formats';
 import { GlassSurface } from '../common/GlassSurface';
 
 interface DocumentGridItemProps {
@@ -24,12 +24,6 @@ interface DocumentGridItemProps {
   isSelected: boolean;
   onToggleSelect: () => void;
 }
-
-const formatSize = (bytes: number): string => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
 
 export const DocumentGridItem = ({
   document,
@@ -61,6 +55,7 @@ export const DocumentGridItem = ({
         borderRadius={16}
         style={[
           styles.surface,
+          { borderColor: theme.colors.glassBorder },
           isSelected && {
             borderColor: theme.colors.accent,
             backgroundColor: isDark ? 'rgba(59, 130, 246, 0.16)' : 'rgba(59, 130, 246, 0.10)',
@@ -142,7 +137,7 @@ export const DocumentGridItem = ({
 
           <View style={styles.metaRow}>
             <Text style={[styles.metaText, { color: theme.colors.textMuted }]} numberOfLines={1}>
-              {hasStartedReading ? `${progressPercent}% read` : formatSize(document.sizeBytes)}
+              {hasStartedReading ? `${progressPercent}% read` : formatFileSize(document.sizeBytes)}
             </Text>
 
             <View style={styles.actionRow}>
@@ -177,13 +172,12 @@ const styles = StyleSheet.create({
   gridCardWrapper: {
     flex: 1,
     margin: 6,
-    maxWidth: '50%',
+    maxWidth: '48%',
   },
   surface: {
     padding: 0,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   bookCover: {
     height: 145,

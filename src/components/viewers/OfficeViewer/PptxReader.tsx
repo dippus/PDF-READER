@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
-import { ChevronLeft, Printer, Presentation, ExternalLink, SkipBack, SkipForward, ZoomIn, ZoomOut } from 'lucide-react-native';
+import { ChevronLeft, Printer, Presentation, ExternalLink, ZoomIn, ZoomOut } from 'lucide-react-native';
 import { DocumentRecord } from '../../../types/document';
+import { formatFileSize } from '../../../constants/formats';
 import { useGlassTheme } from '../../../context/ThemeContext';
 import { useDocuments } from '../../../context/DocumentContext';
 import { openDocumentInExternalApp, printDocumentNative } from '../../../services/fileService';
@@ -17,14 +18,7 @@ interface PptxReaderProps {
 export const PptxReader = ({ document, onBack }: PptxReaderProps) => {
   const { theme } = useGlassTheme();
   const insets = useSafeAreaInsets();
-  const {
-    openNextDocument,
-    openPrevDocument,
-    hasNextDocument,
-    hasPrevDocument,
-    currentDocumentIndex,
-    totalDocumentsCount,
-  } = useDocuments();
+  const { currentDocumentIndex, totalDocumentsCount } = useDocuments();
   const [slides, setSlides] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [parseError, setParseError] = useState<string | null>(null);
@@ -78,26 +72,6 @@ export const PptxReader = ({ document, onBack }: PptxReaderProps) => {
         </View>
 
         <View style={styles.topBarRight}>
-          {/* Prev Document */}
-          <TouchableOpacity
-            onPress={openPrevDocument}
-            disabled={!hasPrevDocument}
-            style={[styles.iconBtn, !hasPrevDocument && { opacity: 0.3 }]}
-            accessibilityLabel="Previous Document"
-          >
-            <SkipBack size={17} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-
-          {/* Next Document */}
-          <TouchableOpacity
-            onPress={openNextDocument}
-            disabled={!hasNextDocument}
-            style={[styles.iconBtn, !hasNextDocument && { opacity: 0.3 }]}
-            accessibilityLabel="Next Document"
-          >
-            <SkipForward size={17} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-
           {/* Zoom Out Slide Text */}
           <TouchableOpacity
             onPress={() => setFontSize((s) => Math.max(12, s - 2))}
@@ -143,7 +117,13 @@ export const PptxReader = ({ document, onBack }: PptxReaderProps) => {
           </Text>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={true}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(24, insets.bottom + 16) },
+          ]}
+          showsVerticalScrollIndicator={true}
+        >
           {/* Hero Slide Card */}
           <View style={[styles.slideCard, { backgroundColor: theme.colors.glassSurface, borderColor: theme.colors.glassBorder }]}>
             <View style={styles.slideHeader}>
@@ -156,7 +136,7 @@ export const PptxReader = ({ document, onBack }: PptxReaderProps) => {
 
             <Text style={[styles.slideTitle, { color: theme.colors.textPrimary }]}>{cleanDocTitle}</Text>
             <Text style={[styles.slideMeta, { color: theme.colors.textSecondary }]}>
-              File Size: {(document.sizeBytes / 1024).toFixed(1)} KB • Modified: {new Date(document.modifiedAt).toLocaleDateString()}
+              File Size: {formatFileSize(document.sizeBytes)} • Modified: {new Date(document.modifiedAt).toLocaleDateString()}
             </Text>
 
             <View style={styles.actionRow}>

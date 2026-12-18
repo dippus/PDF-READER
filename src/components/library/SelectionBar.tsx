@@ -46,13 +46,13 @@ export const SelectionBar = ({
 
         <View style={styles.actions}>
           <TouchableOpacity
-            onPress={onSelectAll}
+            onPress={selectedCount === totalCount && totalCount > 0 ? onClear : onSelectAll}
             style={styles.actionBtn}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
             <CheckSquare size={18} color={theme.colors.accent} />
             <Text style={[styles.actionLabel, { color: theme.colors.accent }]}>
-              {selectedCount === totalCount ? 'Deselect All' : 'Select All'}
+              {selectedCount === totalCount && totalCount > 0 ? 'Deselect All' : 'Select All'}
             </Text>
           </TouchableOpacity>
 

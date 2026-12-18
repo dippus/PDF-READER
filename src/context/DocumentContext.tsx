@@ -83,6 +83,7 @@ export const DocumentProvider = ({ children }: { children: ReactNode }) => {
   // 1. Instant Load from Persistent Storage & Deferred Non-Blocking Auto-Sync
   useEffect(() => {
     let isMounted = true;
+    let timerHandle: ReturnType<typeof setTimeout> | undefined;
     (async () => {
       try {
         const stored = await loadDocumentsFromStorage();
@@ -101,8 +102,9 @@ export const DocumentProvider = ({ children }: { children: ReactNode }) => {
         if (isMounted) setIsLoadedFromStorage(true);
       }
 
+      if (!isMounted) return;
       // Non-blocking deferred background sync (does not delay app launch or freeze JS thread)
-      setTimeout(async () => {
+      timerHandle = setTimeout(async () => {
         if (!isMounted) return;
         try {
           const savedSafUri = await loadAuthorizedFolderUri();
@@ -123,6 +125,7 @@ export const DocumentProvider = ({ children }: { children: ReactNode }) => {
 
     return () => {
       isMounted = false;
+      if (timerHandle) clearTimeout(timerHandle);
     };
   }, []);
 
@@ -183,7 +186,7 @@ export const DocumentProvider = ({ children }: { children: ReactNode }) => {
       const doc = await importDocumentFromUri(uri);
       if (doc) {
         setDocuments((prev) => {
-          const filtered = prev.filter((d) => d.uri !== doc.uri && d.name !== doc.name);
+          const filtered = prev.filter((d) => d.uri !== doc.uri);
           return [doc, ...filtered];
         });
         openDocument(doc);
@@ -354,6 +357,7 @@ export const DocumentProvider = ({ children }: { children: ReactNode }) => {
 
   const bulkDelete = useCallback(async () => {
     setDocuments((prev) => prev.filter((doc) => !selectedIds.includes(doc.id)));
+    setActiveDocument((prev) => (prev && selectedIds.includes(prev.id) ? null : prev));
     setSelectedIds([]);
   }, [selectedIds]);
 

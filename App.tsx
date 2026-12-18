@@ -54,11 +54,13 @@ function MainApp() {
   useEffect(() => {
     let isSubscribed = true;
 
-    Linking.getInitialURL().then((url) => {
-      if (isSubscribed && url) {
-        openDocumentFromExternalUri(url);
-      }
-    });
+    Linking.getInitialURL()
+      .then((url) => {
+        if (isSubscribed && url) {
+          openDocumentFromExternalUri(url);
+        }
+      })
+      .catch(() => {});
 
     const subscription = Linking.addEventListener('url', (event) => {
       if (event.url) {
@@ -73,7 +75,13 @@ function MainApp() {
   }, [openDocumentFromExternalUri]);
 
   // If a document is currently open, render the full-screen Viewer edge-to-edge
-  if (!isSecurityReady) return <View style={styles.container} />;
+  if (!isSecurityReady) {
+    return (
+      <GlassBackground>
+        <View style={styles.container} />
+      </GlassBackground>
+    );
+  }
   if (activeDocument) {
     return (
       <GlassBackground>

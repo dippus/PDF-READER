@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -17,7 +17,6 @@ import {
   BookMarked,
   ChevronLeft,
   ChevronRight,
-  Share2,
   ZoomIn,
   ZoomOut,
   Maximize2,
@@ -56,6 +55,7 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
   } = useDocuments();
   const pdfRef = useRef<PdfRef>(null);
   const hasAttemptedPasswordRef = useRef(false);
+  const restoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [currentPage, setCurrentPage] = useState(Math.max(1, document.lastReadPage || 1));
   const [totalPages, setTotalPages] = useState(document.totalPages || 0);
   const [zoomLevel, setZoomLevel] = useState(1.0);
@@ -102,22 +102,22 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
     setIsControlsVisible((prev) => !prev);
   };
 
-  const zoomIn = () => {
-    const next = Math.min(5.0, Number((displayScale + 0.5).toFixed(1)));
-    setZoomLevel(next);
-    setDisplayScale(next);
+  useEffect(() => {
+    return () => {
+      if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
+    };
+  }, []);
+
+  const applyZoom = (target: number) => {
+    const clamped = Math.max(0.5, Math.min(5.0, Number(target.toFixed(1))));
+    // Force native PdfView scale prop change when user pinch-zoomed away from zoomLevel
+    setZoomLevel((prev) => (prev === clamped ? clamped + 0.001 : clamped));
+    setDisplayScale(clamped);
   };
 
-  const zoomOut = () => {
-    const next = Math.max(0.5, Number((displayScale - 0.5).toFixed(1)));
-    setZoomLevel(next);
-    setDisplayScale(next);
-  };
-
-  const resetZoom = () => {
-    setZoomLevel(1.0);
-    setDisplayScale(1.0);
-  };
+  const zoomIn = () => applyZoom(displayScale + 0.5);
+  const zoomOut = () => applyZoom(displayScale - 0.5);
+  const resetZoom = () => applyZoom(1.0);
 
   if (Platform.OS === 'web') {
     return (
@@ -140,7 +140,12 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
 
   return (
     <View style={[styles.container, { backgroundColor: isDark ? '#090D16' : '#E2E8F0' }]}>
-      <View style={styles.fullScreenContainer}>
+      <View
+        style={[
+          styles.fullScreenContainer,
+          { backgroundColor: isDark ? '#090D16' : '#E2E8F0' },
+        ]}
+      >
         <Pdf
           ref={pdfRef}
           source={{ uri: document.uri, cache: true }}
@@ -169,7 +174,8 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
             const initial = Math.max(1, Math.min(pages, document.lastReadPage || 1));
             updateReadingPosition(document.id, initial, pages);
             if (initial > 1) {
-              setTimeout(() => pdfRef.current?.setPage(initial), 50);
+              if (restoreTimerRef.current) clearTimeout(restoreTimerRef.current);
+              restoreTimerRef.current = setTimeout(() => pdfRef.current?.setPage(initial), 50);
             }
           }}
           onPageChanged={(page, pagesCount) => {
@@ -193,12 +199,15 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
 
         {!!error && (
           <View style={styles.overlay}>
-            <Text style={[styles.message, { color: theme.colors.textPrimary }]}>{error}</Text>
+            <Text style={[styles.message, { color: '#FFFFFF' }]}>{error}</Text>
             <TouchableOpacity
               onPress={() => shareFileNative(document.uri, document.name)}
               style={[styles.action, { backgroundColor: theme.colors.accent }]}
             >
               <Text style={styles.actionText}>Open with External PDF Viewer</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onBack} style={styles.back}>
+              <Text style={{ color: '#E2E8F0', fontWeight: '600' }}>Back to Library</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -229,7 +238,7 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
               <Text numberOfLines={1} style={[styles.title, { color: theme.colors.textPrimary }]}>
                 {document.name}
               </Text>
-              <Text style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
+              <Text numberOfLines={1} style={[styles.subtitle, { color: theme.colors.textSecondary }]}>
                 Doc {currentDocumentIndex} of {totalDocumentsCount} •{' '}
                 {totalPages ? `Page ${currentPage} of ${totalPages}` : 'PDF'}
               </Text>
@@ -352,7 +361,11 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
               <ZoomOut size={17} color={theme.colors.textPrimary} />
             </TouchableOpacity>
 
-            <TouchableOpacity onPress={resetZoom} style={styles.zoomBadge} accessibilityLabel="Reset zoom to 100%">
+            <TouchableOpacity
+              onPress={resetZoom}
+              style={[styles.zoomBadge, { backgroundColor: theme.colors.glassSurfaceHover }]}
+              accessibilityLabel="Reset zoom to 100%"
+            >
               <Text style={[styles.zoomText, { color: theme.colors.accent }]}>
                 {Math.round(displayScale * 100)}%
               </Text>
@@ -381,14 +394,6 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
                 <SkipForward size={16} color={theme.colors.accent} />
               </TouchableOpacity>
             )}
-
-            <TouchableOpacity
-              onPress={() => shareFileNative(document.uri, document.name)}
-              style={styles.control}
-              accessibilityLabel="Share PDF"
-            >
-              <Share2 size={16} color={theme.colors.textPrimary} />
-            </TouchableOpacity>
           </GlassSurface>
         </View>
       )}
@@ -422,6 +427,14 @@ export const PDFReader = ({ document, onBack }: PDFReaderProps) => {
               value={pageJumpInput}
               onChangeText={(t) => setPageJumpInput(t.replace(/\D/g, ''))}
               keyboardType="number-pad"
+              returnKeyType="go"
+              onSubmitEditing={() => {
+                const target = parseInt(pageJumpInput, 10);
+                if (Number.isFinite(target) && target >= 1 && target <= (totalPages || 1)) {
+                  goToPage(target);
+                }
+                setShowPageJumpModal(false);
+              }}
               placeholder={`1 - ${totalPages || 1}`}
               placeholderTextColor={theme.colors.textMuted}
               autoFocus
@@ -550,40 +563,41 @@ const styles = StyleSheet.create({
   floatingControlsWrapper: {
     position: 'absolute',
     alignSelf: 'center',
+    paddingHorizontal: 8,
+    maxWidth: '100%',
     zIndex: 20,
   },
   controls: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
     paddingVertical: 5,
-    gap: 4,
+    gap: 2,
   },
   control: {
-    width: 36,
-    height: 36,
+    width: 30,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },
   page: {
-    minWidth: 60,
+    minWidth: 46,
     textAlign: 'center',
     fontWeight: '700',
-    fontSize: 13,
+    fontSize: 12,
   },
   separator: {
     width: 1,
-    height: 20,
+    height: 18,
     marginHorizontal: 2,
   },
   zoomBadge: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 4,
     borderRadius: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
   },
   zoomText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
   },
   overlay: {

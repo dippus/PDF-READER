@@ -22,6 +22,7 @@ import { FORMAT_REGISTRY } from '../constants/formats';
 import { clearAllPersistentData } from '../services/storageService';
 import {
   loadAuditLogs,
+  resetAuditLogsCache,
   AuditLogEntry,
 } from '../services/auditService';
 import { SecurityAuditModal } from '../components/common/SecurityAuditModal';
@@ -44,6 +45,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 export const SettingsScreen = () => {
   const {
     theme,
+    isDark,
     themeMode,
     setThemeMode,
     lowPerformanceFallback,
@@ -75,7 +77,13 @@ export const SettingsScreen = () => {
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
   useEffect(() => {
-    loadAuditLogs().then(setAuditLogs);
+    let mounted = true;
+    loadAuditLogs().then((loaded) => {
+      if (mounted) setAuditLogs(loaded);
+    });
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   const savePin = async () => {
@@ -85,24 +93,54 @@ export const SettingsScreen = () => {
     }
     try {
       await setAppLockPin(pinDraft);
-      setPinDraft(''); setPinConfirm('');
+      setPinDraft('');
+      setPinConfirm('');
       Alert.alert('PIN saved', 'Your PIN is stored securely on this device.');
-    } catch { Alert.alert('Could not save PIN', 'Please try again.'); }
+    } catch {
+      Alert.alert('Could not save PIN', 'Please try again.');
+    }
+  };
+
+  const handleRemovePin = () => {
+    Alert.alert(
+      'Remove App PIN?',
+      isBiometricSupported
+        ? 'Your app lock will use biometrics only.'
+        : 'App Lock will also be turned off because no biometric unlock is enrolled.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await setAppLockPin(null);
+            } catch {
+              Alert.alert('Could not remove PIN', 'Please try again.');
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleClearAllStorage = () => {
     Alert.alert(
-      'Clear All Local Persistent Data',
-      'This will remove all saved metadata, bookmarks, annotations, and indexed files from local storage.',
+      'Reset All App Data',
+      'This clears saved library metadata, bookmarks, reading positions, logs, theme preferences, and your App Lock PIN. Your actual files on device storage stay untouched.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Clear Data',
+          text: 'Reset Data',
           style: 'destructive',
           onPress: async () => {
             await clearAllPersistentData();
+            resetAuditLogsCache();
+            setAuditLogs([]);
+            await setAppLockPin(null);
+            setAppLockEnabled(false);
             await clearAllDocuments();
-            Alert.alert('Cleared', 'All persistent data and library indexes cleared.');
+            Alert.alert('Data Reset', 'All saved app data and indexes have been cleared.');
           },
         },
       ]
@@ -198,7 +236,7 @@ export const SettingsScreen = () => {
             <Switch
               value={lowPerformanceFallback}
               onValueChange={setLowPerformanceFallback}
-              trackColor={{ false: '#374151', true: theme.colors.accent }}
+              trackColor={{ false: isDark ? '#374151' : '#CBD5E1', true: theme.colors.accent }}
             />
           </View>
 
@@ -216,7 +254,7 @@ export const SettingsScreen = () => {
             <Switch
               value={reduceMotion}
               onValueChange={setReduceMotion}
-              trackColor={{ false: '#374151', true: theme.colors.accent }}
+              trackColor={{ false: isDark ? '#374151' : '#CBD5E1', true: theme.colors.accent }}
             />
           </View>
         </Section>
@@ -238,7 +276,7 @@ export const SettingsScreen = () => {
             <Switch
               value={isAppLocked}
               onValueChange={setAppLockEnabled}
-              trackColor={{ false: '#374151', true: theme.colors.accent }}
+              trackColor={{ false: isDark ? '#374151' : '#CBD5E1', true: theme.colors.accent }}
             />
           </View>
 
@@ -257,16 +295,25 @@ export const SettingsScreen = () => {
           <View style={[styles.divider, { backgroundColor: theme.colors.divider }]} />
 
           <View style={styles.pinContainer}>
-            <Text style={[styles.pinLabelText, { color: theme.colors.textSecondary }]}>
-              App PIN ({appLockPin ? 'Configured' : 'Not Set'})
-            </Text>
+            <View style={styles.pinHeaderRow}>
+              <Text style={[styles.pinLabelText, { color: theme.colors.textSecondary }]}>
+                App PIN ({appLockPin ? 'Configured' : 'Not Set'})
+              </Text>
+              {appLockPin && (
+                <TouchableOpacity onPress={handleRemovePin}>
+                  <Text style={{ color: theme.colors.danger, fontSize: 12, fontWeight: '600' }}>
+                    Remove PIN
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
             <View style={styles.pinInputRow}>
               <TextInput
                 value={pinDraft}
                 onChangeText={(value) => setPinDraft(value.replace(/\D/g, '').slice(0, 8))}
                 keyboardType="number-pad"
                 secureTextEntry
-                placeholder="New PIN (4-8 digits)"
+                placeholder="4-8 digit PIN"
                 placeholderTextColor={theme.colors.textMuted}
                 style={[styles.pinInputCompact, { color: theme.colors.textPrimary, borderColor: theme.colors.glassBorder }]}
               />
@@ -275,17 +322,17 @@ export const SettingsScreen = () => {
                 onChangeText={(value) => setPinConfirm(value.replace(/\D/g, '').slice(0, 8))}
                 keyboardType="number-pad"
                 secureTextEntry
-                placeholder="Confirm"
+                placeholder="Confirm PIN"
                 placeholderTextColor={theme.colors.textMuted}
                 style={[styles.pinInputCompact, { color: theme.colors.textPrimary, borderColor: theme.colors.glassBorder }]}
               />
-              <TouchableOpacity
-                onPress={savePin}
-                style={[styles.pinSaveBtn, { backgroundColor: theme.colors.accent }]}
-              >
-                <Text style={styles.pinSaveBtnText}>Save</Text>
-              </TouchableOpacity>
             </View>
+            <TouchableOpacity
+              onPress={savePin}
+              style={[styles.pinSaveBtn, { backgroundColor: theme.colors.accent, marginTop: 8 }]}
+            >
+              <Text style={styles.pinSaveBtnText}>Save PIN</Text>
+            </TouchableOpacity>
           </View>
 
           {/* Compact Zero Network Leak Row */}
@@ -362,7 +409,7 @@ export const SettingsScreen = () => {
             >
               <Trash2 size={14} color={theme.colors.danger} />
               <Text style={[styles.storageActionBtnText, { color: theme.colors.danger }]}>
-                Clear Cache
+                Reset Data
               </Text>
             </TouchableOpacity>
           </View>
@@ -379,7 +426,7 @@ export const SettingsScreen = () => {
                     <Text style={[styles.formatBadgeText, { color: meta.color }]}>{meta.label}</Text>
                   </View>
                   <Text style={[styles.formatDesc, { color: theme.colors.textSecondary }]}>
-                    {meta.isRenderSupportedOffline ? 'Offline verified' : 'External open only'}
+                    {meta.isRenderSupportedOffline ? 'Built-in viewer' : 'External open only'}
                   </Text>
                   <CheckCircle2 size={16} color={theme.colors.success} />
                 </View>
@@ -525,10 +572,15 @@ const styles = StyleSheet.create({
   pinContainer: {
     paddingVertical: 2,
   },
+  pinHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
   pinLabelText: {
     fontSize: 12,
     fontWeight: '600',
-    marginBottom: 6,
   },
   pinInputRow: {
     flexDirection: 'row',

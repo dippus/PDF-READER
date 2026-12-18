@@ -11,14 +11,8 @@ import {
 } from 'lucide-react-native';
 import { DocumentRecord } from '../../types/document';
 import { useGlassTheme } from '../../context/ThemeContext';
-import { FORMAT_REGISTRY } from '../../constants/formats';
+import { FORMAT_REGISTRY, formatFileSize } from '../../constants/formats';
 import { GlassSurface } from '../common/GlassSurface';
-
-const formatSize = (bytes: number): string => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-};
 
 const getParentFolder = (uri: string): string => {
   try {
@@ -128,7 +122,7 @@ export const DocumentListItem = ({
 
           <View style={styles.metaRow}>
             <Text style={[styles.metaText, { color: theme.colors.textSecondary }]}>
-              {formatSize(document.sizeBytes)}
+              {formatFileSize(document.sizeBytes)}
             </Text>
             <Text style={[styles.dot, { color: theme.colors.textMuted }]}>•</Text>
             <Text style={[styles.metaText, { color: theme.colors.textSecondary }]}>
@@ -138,7 +132,9 @@ export const DocumentListItem = ({
               <>
                 <Text style={[styles.dot, { color: theme.colors.textMuted }]}>•</Text>
                 <Text style={[styles.metaText, { color: theme.colors.accent }]}>
-                  {document.lastReadPage ? `p. ${document.lastReadPage}/${document.totalPages}` : `${document.totalPages} p.`}
+                  {document.lastReadPage
+                    ? `${document.type === 'epub' ? 'Ch.' : 'p.'} ${document.lastReadPage}/${document.totalPages}`
+                    : `${document.totalPages} ${document.type === 'epub' ? 'ch.' : 'p.'}`}
                 </Text>
               </>
             )}

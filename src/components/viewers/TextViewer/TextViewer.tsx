@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Platform, View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
-import { ChevronLeft, Share2, Printer, Copy, Check, SkipBack, SkipForward, ZoomIn, ZoomOut, ExternalLink } from 'lucide-react-native';
+import { ChevronLeft, Share2, Printer, Copy, Check, ZoomIn, ZoomOut, ExternalLink } from 'lucide-react-native';
 import { DocumentRecord } from '../../../types/document';
 import { useGlassTheme } from '../../../context/ThemeContext';
 import { useDocuments } from '../../../context/DocumentContext';
@@ -19,16 +19,10 @@ interface TextViewerProps {
 }
 
 export const TextViewer = ({ document, onBack }: TextViewerProps) => {
-  const { theme } = useGlassTheme();
+  const { theme, isDark } = useGlassTheme();
   const insets = useSafeAreaInsets();
-  const {
-    openNextDocument,
-    openPrevDocument,
-    hasNextDocument,
-    hasPrevDocument,
-    currentDocumentIndex,
-    totalDocumentsCount,
-  } = useDocuments();
+  const { currentDocumentIndex, totalDocumentsCount } = useDocuments();
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [copied, setCopied] = useState(false);
   const [fileContent, setFileContent] = useState<string | null>(null);
   const [readFailed, setReadFailed] = useState<boolean>(false);
@@ -57,6 +51,7 @@ export const TextViewer = ({ document, onBack }: TextViewerProps) => {
     })();
     return () => {
       isMounted = false;
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, [document.uri]);
 
@@ -82,7 +77,8 @@ export const TextViewer = ({ document, onBack }: TextViewerProps) => {
     const ok = await copyTextToClipboard(activeText);
     if (ok) {
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
     }
   };
 
@@ -104,24 +100,6 @@ export const TextViewer = ({ document, onBack }: TextViewerProps) => {
         </View>
 
         <View style={styles.topBarRight}>
-          <TouchableOpacity
-            onPress={openPrevDocument}
-            disabled={!hasPrevDocument}
-            style={[styles.iconBtn, !hasPrevDocument && { opacity: 0.3 }]}
-            accessibilityLabel="Previous Document"
-          >
-            <SkipBack size={17} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={openNextDocument}
-            disabled={!hasNextDocument}
-            style={[styles.iconBtn, !hasNextDocument && { opacity: 0.3 }]}
-            accessibilityLabel="Next Document"
-          >
-            <SkipForward size={17} color={theme.colors.textPrimary} />
-          </TouchableOpacity>
-
           <TouchableOpacity
             onPress={() => setFontSize((s) => Math.max(11, s - 1))}
             style={styles.iconBtn}
@@ -194,12 +172,21 @@ export const TextViewer = ({ document, onBack }: TextViewerProps) => {
         </View>
       ) : (
         <ScrollView contentContainerStyle={[styles.scrollBody, { paddingBottom: Math.max(24, insets.bottom + 12) }]} showsVerticalScrollIndicator={true}>
-          <View style={styles.textCanvas}>
+          <View
+            style={[
+              styles.textCanvas,
+              { backgroundColor: isDark ? '#131A2B' : '#FFFFFF' },
+            ]}
+          >
             <Text
               style={[
                 styles.contentFont,
-                { fontSize, lineHeight: Math.round(fontSize * 1.6) },
                 isMarkdown ? styles.markdownFont : styles.monospaceFont,
+                {
+                  color: isDark ? '#E2E8F0' : '#1F2937',
+                  fontSize,
+                  lineHeight: Math.round(fontSize * 1.6),
+                },
               ]}
               selectable
             >

@@ -99,9 +99,9 @@ export const RecentsScreen = () => {
             </Text>
 
             <View style={styles.continueBottom}>
-              <Text style={[styles.continueProgress, { color: theme.colors.textSecondary }]}>
+              <Text style={[styles.continueProgress, { color: theme.colors.textSecondary }]} numberOfLines={1}>
                 {mostRecentDoc.lastReadPage
-                  ? `Resuming at Page ${mostRecentDoc.lastReadPage} of ${mostRecentDoc.totalPages || '?'}`
+                  ? `Resuming at ${mostRecentDoc.type === 'epub' ? 'Chapter' : 'Page'} ${mostRecentDoc.lastReadPage} of ${mostRecentDoc.totalPages || '?'}`
                   : 'Ready to read'}
               </Text>
 
@@ -282,6 +282,8 @@ const styles = StyleSheet.create({
   },
   continueProgress: {
     fontSize: 13,
+    flex: 1,
+    marginRight: 10,
   },
   resumeBtn: {
     flexDirection: 'row',
