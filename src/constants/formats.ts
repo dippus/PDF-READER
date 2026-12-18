@@ -1,4 +1,4 @@
-import { DocumentType } from '../types/document';
+import type { DocumentType } from '../types/document';
 
 export interface FormatMeta {
   type: DocumentType;
